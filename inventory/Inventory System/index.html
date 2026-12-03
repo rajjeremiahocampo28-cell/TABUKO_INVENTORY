@@ -1,261 +1,291 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Tabuko Energy Network Corporation — Inventory System</title>
-<link rel="icon" type="image/png" href="Tabuko_logo.png">
-<link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tabuko Energy Network Corporation — Inventory System</title>
+  <link rel="icon" type="image/png" href="Tabuko_logo.png">
+  <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
 
-<header class="site-header">
-  <button type="button" class="brand-trigger" id="homeLogoTrigger" title="Go to Dashboard">
-    <span class="logo">
-      <img src="Tabuko_logo.png" alt="Tabuko Energy Network Corporation logo">
-    </span>
-    <span class="company-name">
-      <span class="company-title">Tabuko Energy Network Corporation</span>
-      <span class="company-subtitle">Inventory System</span>
-    </span>
-  </button>
+  <header class="site-header">
+    <button type="button" class="brand-trigger" id="homeLogoTrigger" title="Go to Dashboard">
+      <span class="logo">
+        <img src="Tabuko_logo.png" alt="Tabuko Energy Network Corporation logo">
+      </span>
+      <span class="company-name">
+        <span class="company-title">Tabuko Energy Network Corporation</span>
+        <span class="company-subtitle">Inventory System</span>
+      </span>
+    </button>
 
-  <nav class="header-nav" aria-label="Primary navigation">
-    <button type="button" class="header-tab active" data-nav="hero" id="dashboardNavBtn">Dashboard</button>
-    <button type="button" class="header-tab" data-nav="inventory" id="inventoryNavBtn">Inventory</button>
-    <button type="button" class="header-tab" data-nav="info" id="infoNavBtn">Info</button>
-  </nav>
-</header>
+    <nav class="header-nav" aria-label="Primary navigation">
+      <button type="button" class="header-tab active" data-nav="hero" id="dashboardNavBtn">Dashboard</button>
+      <button type="button" class="header-tab" data-nav="inventory" id="inventoryNavBtn">Inventory</button>
+      <button type="button" class="header-tab" data-nav="info" id="infoNavBtn">Info</button>
+    </nav>
+  </header>
 
-<!-- Custom confirmation / alert dialog -->
-<div class="confirm-overlay" id="confirmOverlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
-  <div class="confirm-box">
-    <h3 class="confirm-title" id="confirmTitle">Please Confirm</h3>
-    <p id="confirmMessage">Are you sure?</p>
-    <div class="confirm-actions">
-      <button type="button" class="btn btn-secondary confirm-cancel" id="confirmCancel">Cancel</button>
-      <button type="button" class="btn btn-primary confirm-ok" id="confirmOk">Yes</button>
+  <!-- Custom confirmation / alert dialog -->
+  <div class="confirm-overlay" id="confirmOverlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"
+    aria-describedby="confirmMessage">
+    <div class="confirm-box">
+      <h3 class="confirm-title" id="confirmTitle">Please Confirm</h3>
+      <p id="confirmMessage">Are you sure?</p>
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-secondary confirm-cancel" id="confirmCancel">Cancel</button>
+        <button type="button" class="btn btn-primary confirm-ok" id="confirmOk">Yes</button>
+      </div>
     </div>
   </div>
-</div>
 
-<!-- Lightbox modal for Info photos -->
-<div class="lightbox-overlay" id="lightboxOverlay" role="dialog" aria-modal="true" aria-label="Image preview">
-  <div class="lightbox-box">
-    <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Close preview">&times;</button>
-    <img id="lightboxImg" src="Tabuko_logo.png" alt="Full size item preview">
-    <p class="lightbox-caption" id="lightboxCaption"></p>
+  <!-- Lightbox modal for Info photos -->
+  <div class="lightbox-overlay" id="lightboxOverlay" role="dialog" aria-modal="true" aria-label="Image preview">
+    <div class="lightbox-box">
+      <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Close preview">&times;</button>
+      <img id="lightboxImg" src="Tabuko_logo.png" alt="Full size item preview">
+      <p class="lightbox-caption" id="lightboxCaption"></p>
+    </div>
   </div>
-</div>
 
-<!-- Toast notifications -->
-<div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+  <!-- Toast notifications -->
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
 
-<main>
+  <main>
 
-  <!-- DASHBOARD / HOME VIEW (Simplified & User-Friendly) -->
-  <section class="dashboard-view" id="heroFigure" aria-label="Home Dashboard">
-    <div class="simple-welcome">
-      <div class="hero-emblem">
-        <img src="Tabuko_logo.png" alt="Tabuko Energy Network Corporation emblem">
-      </div>
-      <h1>Welcome to Tabuko Inventory</h1>
-      <p>Pick a section below to get started.</p>
-    </div>
-
-    <div class="simple-summary-bar" aria-label="Quick inventory summary">
-      <div class="summary-stat">
-        <span class="summary-label">Items in Stock</span>
-        <strong class="summary-val" id="kpiProducts">0</strong>
-      </div>
-      <div class="summary-divider" aria-hidden="true"></div>
-      <div class="summary-stat">
-        <span class="summary-label">Total Units</span>
-        <strong class="summary-val" id="kpiUnits">0</strong>
-      </div>
-      <div class="summary-divider" aria-hidden="true"></div>
-      <div class="summary-stat">
-        <span class="summary-label">Total Value</span>
-        <strong class="summary-val summary-val-primary" id="kpiValue">0.00</strong>
-      </div>
-    </div>
-
-    <div class="simple-actions-grid" aria-label="Main sections">
-      <button type="button" class="action-card action-card-primary" id="dashViewInventoryBtn">
-        <span class="action-icon" aria-hidden="true">&#9776;</span>
-        <span class="action-title">Inventory</span>
-        <span class="action-desc">Add items, view by date, print, or save Excel</span>
-        <span class="action-meta" id="dashInventoryMeta">0 items</span>
-      </button>
-
-      <button type="button" class="action-card" id="dashViewInfoBtn">
-        <span class="action-icon" aria-hidden="true">&#9432;</span>
-        <span class="action-title">Info</span>
-        <span class="action-desc">Save item notes and photos</span>
-        <span class="action-meta" id="dashInfoMeta">0 notes</span>
-      </button>
-    </div>
-  </section>
-
-  <!-- INVENTORY PANEL (All Items + Organized By Date, searchable & sortable) -->
-  <section class="panel" id="inventoryPanel" aria-labelledby="inventoryHeading">
-    <div class="panel-header">
-      <div class="panel-title-group">
-        <h2 id="inventoryHeading">Inventory</h2>
-        <span class="status-pill status-pill-saved">Live Inventory &middot; Auto-syncs to Info</span>
-      </div>
-      <div class="panel-header-right">
-        <div class="inv-view-toggle" role="tablist" aria-label="Inventory view mode">
-          <button type="button" class="inv-view-btn active" id="invViewAllBtn" data-inv-view="all" role="tab" aria-selected="true">All Items</button>
-          <button type="button" class="inv-view-btn" id="invViewByDateBtn" data-inv-view="byDate" role="tab" aria-selected="false">By Date</button>
+    <!-- DASHBOARD / HOME VIEW (Simplified & User-Friendly) -->
+    <section class="dashboard-view" id="heroFigure" aria-label="Home Dashboard">
+      <div class="simple-welcome">
+        <div class="hero-emblem">
+          <img src="Tabuko_logo.png" alt="Tabuko Energy Network Corporation emblem">
         </div>
-        <button type="button" class="panel-close" id="inventoryPanelClose" aria-label="Close Inventory panel">&times;</button>
-      </div>
-    </div>
+        <h1>Welcome to Tabuko Inventory</h1>
 
-    <div class="panel-toolbar inventory-toolbar">
-      <div class="search-field-wrap">
-        <input type="search" id="inventorySearchInput" class="toolbar-input" placeholder="Search by item name, code, or date..." aria-label="Search inventory">
       </div>
-      <div class="toolbar-controls">
-        <label class="sr-only" for="inventorySortSelect">Sort inventory</label>
-        <select id="inventorySortSelect" class="toolbar-select" aria-label="Sort inventory">
-          <option value="default">Sort: Original Order</option>
-          <option value="name-asc">Sort: Name (A–Z)</option>
-          <option value="qty-desc">Sort: Highest Quantity</option>
-          <option value="total-desc">Sort: Highest Amount</option>
-        </select>
-        <span class="count-badge" id="inventoryCountBadge">0 items</span>
-      </div>
-    </div>
 
-    <div class="inventory-add-bar" id="inventoryAddBar" aria-label="Quick add item to Inventory">
-      <div class="inventory-add-field inventory-add-qty">
-        <label for="invAddQty">Qty</label>
-        <div class="qty-stepper">
-          <button type="button" class="qty-step-btn" id="invAddQtyMinus" aria-label="Decrease new item quantity">&minus;</button>
-          <input type="text" id="invAddQty" class="qty-step-input" inputmode="decimal" value="1" aria-label="New item quantity">
-          <button type="button" class="qty-step-btn" id="invAddQtyPlus" aria-label="Increase new item quantity">+</button>
+      <div class="simple-summary-bar" aria-label="Quick inventory summary">
+        <div class="summary-stat">
+          <span class="summary-label">Items in Stock</span>
+          <strong class="summary-val" id="kpiProducts">0</strong>
+        </div>
+        <div class="summary-divider" aria-hidden="true"></div>
+        <div class="summary-stat">
+          <span class="summary-label">Total Units</span>
+          <strong class="summary-val" id="kpiUnits">0</strong>
+        </div>
+        <div class="summary-divider" aria-hidden="true"></div>
+        <div class="summary-stat">
+          <span class="summary-label">Total Value</span>
+          <strong class="summary-val summary-val-primary" id="kpiValue">0.00</strong>
         </div>
       </div>
-      <div class="inventory-add-field inventory-add-name">
-        <label for="invAddName">Item Name</label>
-        <input type="text" id="invAddName" class="toolbar-input" list="itemNameSuggestions" placeholder="Enter item name..." autocomplete="off">
-      </div>
-      <div class="inventory-add-field inventory-add-code">
-        <label for="invAddCode">Name Code</label>
-        <input type="text" id="invAddCode" class="toolbar-input" list="itemCodeSuggestions" placeholder="Code (optional)" autocomplete="off">
-      </div>
-      <div class="inventory-add-field inventory-add-cost">
-        <label for="invAddCost">Unit Cost</label>
-        <input type="text" id="invAddCost" class="toolbar-input" inputmode="decimal" placeholder="0.00 (optional)" autocomplete="off">
-      </div>
-      <div class="inventory-add-total">
-        <span>Total</span>
-        <strong id="invAddTotal">0.00</strong>
-      </div>
-      <div class="inventory-add-action">
-        <button type="button" class="btn btn-primary btn-sm" id="invAddItemBtn">+ Add Item</button>
-      </div>
-    </div>
 
-    <div id="inventoryPrintArea">
-      <div class="print-sheet-header">
-        <h2>Tabuko Energy Network Corporation — Inventory Summary</h2>
+      <div class="simple-actions-grid" aria-label="Main sections">
+        <button type="button" class="action-card action-card-primary" id="dashViewInventoryBtn">
+          <span class="action-icon" aria-hidden="true">&#9776;</span>
+          <span class="action-title">Inventory</span>
+          <span class="action-desc">Add items, view by date, print, or save Excel</span>
+          <span class="action-meta" id="dashInventoryMeta">0 items</span>
+        </button>
+
+        <button type="button" class="action-card" id="dashViewInfoBtn">
+          <span class="action-icon" aria-hidden="true">&#9432;</span>
+          <span class="action-title">Info</span>
+          <span class="action-desc">Save item notes and photos</span>
+          <span class="action-meta" id="dashInfoMeta">0 notes</span>
+        </button>
       </div>
-      <div class="panel-table-wrap inventory-table-scroll" id="inventoryAllView">
-        <table class="data-table" id="inventoryTable">
+    </section>
+
+    <!-- INVENTORY PANEL (All Items + Organized By Date, searchable & sortable) -->
+    <section class="panel" id="inventoryPanel" aria-labelledby="inventoryHeading">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <h2 id="inventoryHeading">Inventory</h2>
+          <span class="status-pill status-pill-saved">Live Inventory &middot; Auto-syncs to Info</span>
+        </div>
+        <div class="panel-header-right">
+          <div class="inv-view-toggle" role="tablist" aria-label="Inventory view mode">
+            <button type="button" class="inv-view-btn active" id="invViewAllBtn" data-inv-view="all" role="tab"
+              aria-selected="true">All Items</button>
+            <button type="button" class="inv-view-btn" id="invViewByDateBtn" data-inv-view="byDate" role="tab"
+              aria-selected="false">By Date (History)</button>
+          </div>
+          <button type="button" class="panel-close" id="inventoryPanelClose"
+            aria-label="Close Inventory panel">&times;</button>
+        </div>
+      </div>
+
+      <div class="panel-toolbar inventory-toolbar">
+        <div class="search-field-wrap">
+          <input type="search" id="inventorySearchInput" class="toolbar-input"
+            placeholder="Search by item name, code, or date..." aria-label="Search inventory">
+        </div>
+        <div class="toolbar-controls">
+          <label class="sr-only" for="inventorySortSelect">Sort inventory</label>
+          <select id="inventorySortSelect" class="toolbar-select" aria-label="Sort inventory">
+            <option value="default">Sort: Original Order</option>
+            <option value="name-asc">Sort: Name (A–Z)</option>
+            <option value="qty-desc">Sort: Highest Quantity</option>
+            <option value="total-desc">Sort: Highest Amount</option>
+          </select>
+          <label class="sr-only" for="historyTypeFilter">Filter transaction type</label>
+          <select id="historyTypeFilter" class="toolbar-select" aria-label="Filter transaction type" hidden>
+            <option value="all">All Types (IN &amp; OUT)</option>
+            <option value="IN">Stock IN Only</option>
+            <option value="OUT">Stock OUT Only</option>
+          </select>
+          <button type="button" class="btn btn-danger-outline btn-sm" id="clearHistoryTypeBtn" hidden>Clear Data</button>
+          <button type="button" class="btn btn-outline btn-sm" id="undoHistoryClearBtn" hidden>Undo Deletion</button>
+          <span class="count-badge" id="inventoryCountBadge">0 items</span>
+        </div>
+      </div>
+
+      <div class="inventory-add-bar" id="inventoryAddBar" aria-label="Record Stock IN or Stock OUT">
+        <div class="inventory-add-field inventory-add-type">
+          <label>Transaction</label>
+          <div class="tx-type-toggle" role="group" aria-label="Transaction type">
+            <button type="button" class="tx-type-btn tx-type-in active" id="invTxInBtn" data-tx-type="IN" aria-pressed="true">IN</button>
+            <button type="button" class="tx-type-btn tx-type-out" id="invTxOutBtn" data-tx-type="OUT" aria-pressed="false">OUT</button>
+          </div>
+        </div>
+        <div class="inventory-add-field inventory-add-qty">
+          <label for="invAddQty">Qty</label>
+          <div class="qty-stepper">
+            <button type="button" class="qty-step-btn" id="invAddQtyMinus"
+              aria-label="Decrease quantity">&minus;</button>
+            <input type="text" id="invAddQty" class="qty-step-input" inputmode="decimal" value="1"
+              aria-label="Transaction quantity">
+            <button type="button" class="qty-step-btn" id="invAddQtyPlus"
+              aria-label="Increase quantity">+</button>
+          </div>
+        </div>
+        <div class="inventory-add-field inventory-add-name">
+          <label for="invAddName">Item Name</label>
+          <input type="text" id="invAddName" class="toolbar-input" list="itemNameSuggestions"
+            placeholder="Enter item name..." autocomplete="off">
+        </div>
+        <div class="inventory-add-field inventory-add-code">
+          <label for="invAddCode">Name Code</label>
+          <input type="text" id="invAddCode" class="toolbar-input" list="itemCodeSuggestions"
+            placeholder="Code (optional)" autocomplete="off">
+        </div>
+        <div class="inventory-add-field inventory-add-cost">
+          <label for="invAddCost">Unit Cost</label>
+          <input type="text" id="invAddCost" class="toolbar-input" inputmode="decimal" placeholder="0.00 (optional)"
+            autocomplete="off">
+        </div>
+        <div class="inventory-add-total">
+          <span>Total</span>
+          <strong id="invAddTotal">0.00</strong>
+        </div>
+        <div class="inventory-add-action">
+          <button type="button" class="btn btn-primary btn-sm" id="invAddItemBtn">+ Stock IN</button>
+        </div>
+      </div>
+
+      <div id="inventoryPrintArea">
+        <div class="print-sheet-header">
+          <h2>Tabuko Energy Network Corporation — Inventory Summary</h2>
+        </div>
+        <div class="panel-table-wrap inventory-table-scroll" id="inventoryAllView">
+          <table class="data-table" id="inventoryTable">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>Qty</th>
+                <th>Name</th>
+                <th>Name Code</th>
+                <th>Unit Cost</th>
+                <th>Total Amount</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="inventoryTbody"></tbody>
+          </table>
+        </div>
+
+        <div class="bydate-groups-wrap" id="byDateGroupsWrap" hidden></div>
+
+        <div class="grand-total-footer">
+          <span class="grand-total-meta" id="inventoryUnitsSummary">0 total units</span>
+          <span>Grand Total: <strong id="inventoryGrandTotal">0.00</strong></span>
+        </div>
+      </div>
+
+      <div class="panel-footer print-footer">
+        <button type="button" class="btn btn-info" id="saveAsInventoryBtn">Save As Excel (.xls)</button>
+        <button type="button" class="btn btn-success" id="printInventoryBtn">Print Sheet</button>
+      </div>
+    </section>
+
+    <datalist id="itemNameSuggestions"></datalist>
+    <datalist id="itemCodeSuggestions"></datalist>
+
+    <!-- INFO PANEL (Text + Picture + Search + Lightbox) -->
+    <section class="panel" id="infoPanel" aria-labelledby="infoHeading">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <h2 id="infoHeading">Equipment &amp; Item Info</h2>
+          <span class="status-pill status-pill-saved">Auto-synced from Inventory</span>
+          <span class="count-badge" id="infoCountBadge">0 entries</span>
+        </div>
+        <button type="button" class="panel-close" id="infoPanelClose" aria-label="Close Info panel">&times;</button>
+      </div>
+
+      <div class="panel-toolbar info-toolbar">
+        <div class="search-field-wrap">
+          <input type="search" id="infoSearchInput" class="toolbar-input"
+            placeholder="Filter by item name, code, or notes..." aria-label="Filter info entries">
+        </div>
+        <div class="toolbar-controls">
+          <label class="sr-only" for="infoSortSelect">Sort info</label>
+          <select id="infoSortSelect" class="toolbar-select" aria-label="Sort info entries">
+            <option value="name-asc">Auto: Name (A&ndash;Z)</option>
+            <option value="qty-desc">Sort: Highest Quantity</option>
+            <option value="default">Sort: Original Order</option>
+          </select>
+          <button type="button" class="btn btn-outline btn-sm" id="addInfoRowBtn">+ Add Note / Photo</button>
+        </div>
+      </div>
+
+      <div class="panel-table-wrap panel-table-scroll">
+        <table class="data-table info-table" id="infoTable">
           <thead>
             <tr>
               <th>No.</th>
-              <th>Qty</th>
-              <th>Name</th>
-              <th>Name Code</th>
-              <th>Unit Cost</th>
-              <th>Total Amount</th>
+              <th>Item &amp; Notes</th>
+              <th>Picture</th>
               <th></th>
             </tr>
           </thead>
-          <tbody id="inventoryTbody"></tbody>
+          <tbody id="infoTbody"></tbody>
         </table>
       </div>
 
-      <div class="bydate-groups-wrap" id="byDateGroupsWrap" hidden></div>
-
-      <div class="grand-total-footer">
-        <span class="grand-total-meta" id="inventoryUnitsSummary">0 total units</span>
-        <span>Grand Total: <strong id="inventoryGrandTotal">0.00</strong></span>
+      <div class="panel-footer">
+        <div class="panel-actions">
+          <span class="save-status" id="infoSaveStatus"></span>
+          <button type="button" class="btn btn-primary" id="saveInfoBtn">Save Info</button>
+        </div>
       </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <p>&copy; 2026 Tabuko Energy Network Corporation &middot; Inventory Management System</p>
+    <div class="footer-backup" aria-label="Data backup tools">
+      <button type="button" class="footer-backup-btn" id="exportBackupBtn">Export Backup (.json)</button>
+      <button type="button" class="footer-backup-btn" id="importBackupBtn">Import Backup (.json)</button>
+      <input type="file" id="importBackupInput" accept=".json,application/json" hidden>
     </div>
+  </footer>
 
-    <div class="panel-footer print-footer">
-      <button type="button" class="btn btn-info" id="saveAsInventoryBtn">Save As Excel (.xls)</button>
-      <button type="button" class="btn btn-success" id="printInventoryBtn">Print Sheet</button>
-    </div>
-  </section>
-
-  <datalist id="itemNameSuggestions"></datalist>
-  <datalist id="itemCodeSuggestions"></datalist>
-
-  <!-- INFO PANEL (Text + Picture + Search + Lightbox) -->
-  <section class="panel" id="infoPanel" aria-labelledby="infoHeading">
-    <div class="panel-header">
-      <div class="panel-title-group">
-        <h2 id="infoHeading">Equipment &amp; Item Info</h2>
-        <span class="status-pill status-pill-saved">Auto-synced from Inventory</span>
-        <span class="count-badge" id="infoCountBadge">0 entries</span>
-      </div>
-      <button type="button" class="panel-close" id="infoPanelClose" aria-label="Close Info panel">&times;</button>
-    </div>
-
-    <div class="panel-toolbar info-toolbar">
-      <div class="search-field-wrap">
-        <input type="search" id="infoSearchInput" class="toolbar-input" placeholder="Filter by item name, code, or notes..." aria-label="Filter info entries">
-      </div>
-      <div class="toolbar-controls">
-        <label class="sr-only" for="infoSortSelect">Sort info</label>
-        <select id="infoSortSelect" class="toolbar-select" aria-label="Sort info entries">
-          <option value="name-asc">Auto: Name (A&ndash;Z)</option>
-          <option value="qty-desc">Sort: Highest Quantity</option>
-          <option value="default">Sort: Original Order</option>
-        </select>
-        <button type="button" class="btn btn-outline btn-sm" id="addInfoRowBtn">+ Add Note / Photo</button>
-      </div>
-    </div>
-
-    <div class="panel-table-wrap panel-table-scroll">
-      <table class="data-table info-table" id="infoTable">
-        <thead>
-          <tr>
-            <th>No.</th>
-            <th>Item &amp; Notes</th>
-            <th>Picture</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody id="infoTbody"></tbody>
-      </table>
-    </div>
-
-    <div class="panel-footer">
-      <div class="panel-actions">
-        <span class="save-status" id="infoSaveStatus"></span>
-        <button type="button" class="btn btn-primary" id="saveInfoBtn">Save Info</button>
-      </div>
-    </div>
-  </section>
-
-</main>
-
-<footer>
-  <p>&copy; 2026 Tabuko Energy Network Corporation &middot; Inventory Management System</p>
-  <div class="footer-backup" aria-label="Data backup tools">
-    <button type="button" class="footer-backup-btn" id="exportBackupBtn">Export Backup (.json)</button>
-    <button type="button" class="footer-backup-btn" id="importBackupBtn">Import Backup (.json)</button>
-    <input type="file" id="importBackupInput" accept=".json,application/json" hidden>
-  </div>
-</footer>
-
-<script src="script.js"></script>
+  <script src="script.js"></script>
 </body>
+
 </html>

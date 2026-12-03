@@ -133,6 +133,11 @@ function getLocalDateString(dateObj){
   return `${year}-${month}-${day}`;
 }
 
+function getLocalTimeString(dateObj){
+  const d = dateObj || new Date();
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
 function parseNum(str){
   return parseFloat(String(str || '').replace(/,/g, '')) || 0;
 }
@@ -229,7 +234,6 @@ function navigateTo(view){
     showHero();
   } else if (view === 'inventory'){
     showPanel('inventory', () => {
-      ensureInventorySyncedToByDate();
       refreshAutocompleteLists();
       renderInventoryActiveView();
     });
@@ -281,7 +285,12 @@ const inventoryUnitsSummary = document.getElementById('inventoryUnitsSummary');
 const inventoryCountBadge = document.getElementById('inventoryCountBadge');
 const inventorySearchInput = document.getElementById('inventorySearchInput');
 const inventorySortSelect = document.getElementById('inventorySortSelect');
+const historyTypeFilter = document.getElementById('historyTypeFilter');
+const clearHistoryTypeBtn = document.getElementById('clearHistoryTypeBtn');
+const undoHistoryClearBtn = document.getElementById('undoHistoryClearBtn');
 const printInventoryBtn = document.getElementById('printInventoryBtn');
+
+const HISTORY_UNDO_KEY = 'tabuko-history-undo';
 const saveAsInventoryBtn = document.getElementById('saveAsInventoryBtn');
 
 const inventoryAllView = document.getElementById('inventoryAllView');
@@ -290,6 +299,8 @@ const byDateGroupsWrap = document.getElementById('byDateGroupsWrap');
 const invViewAllBtn = document.getElementById('invViewAllBtn');
 const invViewByDateBtn = document.getElementById('invViewByDateBtn');
 
+const invTxInBtn = document.getElementById('invTxInBtn');
+const invTxOutBtn = document.getElementById('invTxOutBtn');
 const invAddQty = document.getElementById('invAddQty');
 const invAddQtyMinus = document.getElementById('invAddQtyMinus');
 const invAddQtyPlus = document.getElementById('invAddQtyPlus');
@@ -298,6 +309,8 @@ const invAddCode = document.getElementById('invAddCode');
 const invAddCost = document.getElementById('invAddCost');
 const invAddTotal = document.getElementById('invAddTotal');
 const invAddItemBtn = document.getElementById('invAddItemBtn');
+
+let currentTxType = 'IN';
 
 function makeItemKey(name, code){
   return `${String(name || '').trim().toLowerCase()}||${String(code || '').trim().toLowerCase()}`;
@@ -365,48 +378,19 @@ function findInventoryItem(inventory, name, code){
   );
 }
 
-function mergeIntoInventoryList(inventory, rows){
-  rows.forEach(r => {
-    const name = String(r.name || '').trim();
-    const code = String(r.code || '').trim();
-    const qty = parseNum(r.quantity);
-    const cost = parseNum(r.cost);
-    const total = qty * cost;
+function findInventoryItemSmart(inventory, name, code){
+  const exact = findInventoryItem(inventory, name, code);
+  if (exact) return exact;
 
-    if (!name && !code && qty === 0 && cost === 0) return;
-
-    const existing = findInventoryItem(inventory, name, code);
-    if (existing){
-      existing.qty = parseNum(existing.qty) + qty;
-      existing.total = parseNum(existing.total) + total;
-      existing.cost = Math.abs(existing.qty) > 0.001 ? existing.total / existing.qty : cost;
-    } else {
-      inventory.push({ name, code, qty, cost, total });
-    }
-  });
-}
-
-function subtractFromInventoryList(inventory, rows){
-  rows.forEach(r => {
-    const name = String(r.name || '').trim();
-    const code = String(r.code || '').trim();
-    const qty = parseNum(r.quantity);
-    const cost = parseNum(r.cost);
-    const total = qty * cost;
-
-    if (!name && !code && qty === 0 && cost === 0) return;
-
-    const existing = findInventoryItem(inventory, name, code);
-    if (existing){
-      existing.qty = parseNum(existing.qty) - qty;
-      existing.total = parseNum(existing.total) - total;
-      existing.cost = Math.abs(existing.qty) > 0.001 ? existing.total / existing.qty : 0;
-    }
-  });
-
-  return inventory.filter(item =>
-    Math.abs(parseNum(item.qty)) > 0.001 || Math.abs(parseNum(item.total)) > 0.001
-  );
+  const n = name.trim().toLowerCase();
+  const c = code.trim().toLowerCase();
+  if (n && !c){
+    return inventory.find(item => String(item.name || '').trim().toLowerCase() === n);
+  }
+  if (c && !n){
+    return inventory.find(item => String(item.code || '').trim().toLowerCase() === c);
+  }
+  return undefined;
 }
 
 function renderInventory(){
@@ -556,14 +540,33 @@ function applyInventoryQtyChange(tr, index, rawNextQty){
   if (!item) return;
 
   const oldQty = parseNum(item.qty);
+  if (rawNextQty < 0){
+    showToast(`Insufficient stock for "${item.name || item.code || 'item'}". Available: ${formatComma(oldQty, 0)}.`, 'error');
+    const qtyInput = tr.querySelector('.qty-step-input');
+    if (qtyInput) qtyInput.value = formatComma(oldQty, 0);
+    return;
+  }
+
   const nextQty = Math.max(0, rawNextQty);
   const delta = nextQty - oldQty;
+  if (delta === 0){
+    const qtyInput = tr.querySelector('.qty-step-input');
+    if (qtyInput) qtyInput.value = formatComma(nextQty, 0);
+    return;
+  }
+
   const cost = parseNum(item.cost);
   item.qty = nextQty;
   item.total = nextQty * cost;
 
   if (!saveInventory(inventory)) return;
-  recordItemDeltaByDate(item.name, item.code, delta, cost);
+  recordTransactionByDate({
+    type: delta > 0 ? 'IN' : 'OUT',
+    name: item.name,
+    code: item.code,
+    quantity: Math.abs(delta),
+    cost
+  });
   syncInventoryToInfo();
 
   const qtyInput = tr.querySelector('.qty-step-input');
@@ -584,7 +587,6 @@ function applyInventoryCostChange(tr, index, rawNextCost, shouldFormat){
   item.total = qty * nextCost;
 
   if (!saveInventory(inventory)) return;
-  updateItemCostInByDate(item.name, item.code, nextCost);
   syncInventoryToInfo();
 
   if (shouldFormat){
@@ -631,39 +633,121 @@ function tryAutofillInvAdd(changedField){
   }
 }
 
+function setTransactionType(type){
+  currentTxType = type === 'OUT' ? 'OUT' : 'IN';
+  const isOut = currentTxType === 'OUT';
+
+  invTxInBtn.classList.toggle('active', !isOut);
+  invTxInBtn.setAttribute('aria-pressed', String(!isOut));
+  invTxOutBtn.classList.toggle('active', isOut);
+  invTxOutBtn.setAttribute('aria-pressed', String(isOut));
+
+  invAddItemBtn.textContent = isOut ? '− Stock OUT' : '+ Stock IN';
+  invAddItemBtn.classList.toggle('btn-primary', !isOut);
+  invAddItemBtn.classList.toggle('btn-danger', isOut);
+}
+
+invTxInBtn.addEventListener('click', () => setTransactionType('IN'));
+invTxOutBtn.addEventListener('click', () => setTransactionType('OUT'));
+
 async function addItemFromInventoryBar(){
   const name = invAddName.value.trim();
   const code = invAddCode.value.trim();
-  const qty = Math.max(0, parseNum(invAddQty.value));
+  const qty = parseNum(invAddQty.value);
 
   if (!name && !code){
-    await showAlert('Please enter an Item Name or Name Code before adding.');
+    await showAlert('Please enter an Item Name or Name Code first.');
     invAddName.focus();
     return;
   }
 
+  if (qty <= 0){
+    await showAlert('Please enter a quantity greater than 0.');
+    invAddQty.focus();
+    return;
+  }
+
   const inventory = getInventory().map(item => ({ ...item }));
-  const existing = findInventoryItem(inventory, name, code);
+  const existing = findInventoryItemSmart(inventory, name, code);
   const rawCost = invAddCost.value.trim();
-  const cost = rawCost === '' && existing
-    ? parseNum(existing.cost)
-    : Math.max(0, parseNum(rawCost));
 
-  mergeIntoInventoryList(inventory, [{ quantity: qty, name, code, cost }]);
-  if (!saveInventory(inventory)) return;
+  if (currentTxType === 'OUT'){
+    if (!existing){
+      await showAlert(`Cannot record Stock OUT: "${name || code}" is not in Inventory.`);
+      invAddName.focus();
+      return;
+    }
 
-  recordItemDeltaByDate(name, code, qty, cost);
-  syncInventoryToInfo();
-  refreshAutocompleteLists();
-  renderInventoryActiveView();
+    const available = Math.max(0, parseNum(existing.qty));
+    const itemLabel = existing.name || existing.code || name || code;
+    if (available <= 0){
+      await showAlert(`Insufficient stock for "${itemLabel}". Available stock is 0.`);
+      return;
+    }
+    if (qty > available){
+      await showAlert(`Insufficient stock for "${itemLabel}". Available: ${formatComma(available, 0)}, requested OUT: ${formatComma(qty, 0)}.`);
+      invAddQty.focus();
+      return;
+    }
 
-  const label = name || code;
-  showToast(
-    existing
-      ? `Updated "${label}" (+${formatComma(qty, 0)} qty) & synced to Info.`
-      : `Added "${label}" to Inventory & synced to Info!`,
-    'success'
-  );
+    const txCost = rawCost === '' ? parseNum(existing.cost) : Math.max(0, parseNum(rawCost));
+    existing.qty = available - qty;
+    existing.total = existing.qty * parseNum(existing.cost);
+
+    if (!saveInventory(inventory)) return;
+
+    recordTransactionByDate({
+      type: 'OUT',
+      name: existing.name,
+      code: existing.code,
+      quantity: qty,
+      cost: txCost
+    });
+    syncInventoryToInfo();
+    refreshAutocompleteLists();
+    renderInventoryActiveView();
+
+    showToast(
+      `Stock OUT: −${formatComma(qty, 0)} "${itemLabel}" (Remaining: ${formatComma(existing.qty, 0)}).`,
+      'success'
+    );
+  } else {
+    const cost = rawCost === '' && existing
+      ? parseNum(existing.cost)
+      : Math.max(0, parseNum(rawCost));
+
+    const targetName = existing ? existing.name : name;
+    const targetCode = existing ? existing.code : code;
+
+    if (existing){
+      existing.qty = parseNum(existing.qty) + qty;
+      if (rawCost !== '') existing.cost = cost;
+      existing.total = existing.qty * parseNum(existing.cost);
+    } else {
+      inventory.push({ name: targetName, code: targetCode, qty, cost, total: qty * cost });
+    }
+
+    if (!saveInventory(inventory)) return;
+
+    recordTransactionByDate({
+      type: 'IN',
+      name: targetName,
+      code: targetCode,
+      quantity: qty,
+      cost
+    });
+    syncInventoryToInfo();
+    refreshAutocompleteLists();
+    renderInventoryActiveView();
+
+    const label = targetName || targetCode;
+    showToast(
+      existing
+        ? `Stock IN: +${formatComma(qty, 0)} "${label}" (Total: ${formatComma(existing.qty, 0)}).`
+        : `Stock IN: Added "${label}" (+${formatComma(qty, 0)}) & synced to Info.`,
+      'success'
+    );
+  }
 
   invAddQty.value = '1';
   invAddName.value = '';
@@ -722,6 +806,37 @@ function renderInventoryActiveView(){
   }
 }
 
+function getHistoryUndoState(){
+  const state = readStorageJSON(HISTORY_UNDO_KEY, {});
+  return state && !Array.isArray(state) ? state : {};
+}
+
+function saveHistoryUndoState(state){
+  return writeStorageJSON(HISTORY_UNDO_KEY, state);
+}
+
+function hasUndoableClear(targetType){
+  if (targetType !== 'IN' && targetType !== 'OUT') return false;
+  const undoState = getHistoryUndoState();
+  const batchId = undoState[targetType];
+  if (!batchId) return false;
+
+  const batchField = targetType === 'IN' ? 'inClearedBatch' : 'outClearedBatch';
+  const records = getAllRecords();
+  return Object.keys(records).some(d => {
+    const rows = Array.isArray(records[d]) ? records[d] : [];
+    return rows.some(r => r && r[batchField] === batchId);
+  });
+}
+
+function updateClearHistoryBtnVisibility(){
+  const targetType = historyTypeFilter.value;
+  const isTypeDash = inventorySubView === 'byDate' &&
+    (targetType === 'IN' || targetType === 'OUT');
+  clearHistoryTypeBtn.hidden = !isTypeDash;
+  undoHistoryClearBtn.hidden = !(isTypeDash && hasUndoableClear(targetType));
+}
+
 function setInventorySubView(mode){
   inventorySubView = mode === 'byDate' ? 'byDate' : 'all';
   const isByDate = inventorySubView === 'byDate';
@@ -735,6 +850,8 @@ function setInventorySubView(mode){
   inventoryAddBar.hidden = isByDate;
   byDateGroupsWrap.hidden = !isByDate;
   inventorySortSelect.hidden = isByDate;
+  historyTypeFilter.hidden = !isByDate;
+  updateClearHistoryBtnVisibility();
 
   renderInventoryActiveView();
 }
@@ -744,6 +861,106 @@ invViewByDateBtn.addEventListener('click', () => setInventorySubView('byDate'));
 
 inventorySearchInput.addEventListener('input', renderInventoryActiveView);
 inventorySortSelect.addEventListener('change', renderInventory);
+historyTypeFilter.addEventListener('change', () => {
+  updateClearHistoryBtnVisibility();
+  renderByDateGroups();
+});
+
+clearHistoryTypeBtn.addEventListener('click', async () => {
+  if (inventorySubView !== 'byDate') return;
+  const targetType = historyTypeFilter.value;
+  if (targetType !== 'IN' && targetType !== 'OUT') return;
+
+  const hiddenField = targetType === 'IN' ? 'hiddenFromInView' : 'hiddenFromOutView';
+  const batchField = targetType === 'IN' ? 'inClearedBatch' : 'outClearedBatch';
+  const records = getAllRecords();
+  let matchCount = 0;
+
+  Object.keys(records).forEach(d => {
+    const rows = Array.isArray(records[d]) ? records[d] : [];
+    rows.forEach(r => {
+      const rowType = r && r.type === 'OUT' ? 'OUT' : 'IN';
+      if (rowType === targetType && !r[hiddenField]) matchCount++;
+    });
+  });
+
+  if (matchCount === 0){
+    await showAlert(`No Stock ${targetType} records to clear.`);
+    return;
+  }
+
+  const otherType = targetType === 'IN' ? 'OUT' : 'IN';
+  const confirmed = await showConfirm(
+    `Clear all ${matchCount} Stock ${targetType} record${matchCount === 1 ? '' : 's'} from this dashboard? All Types transaction history, main inventory, item quantities, and Stock ${otherType} records will remain intact.`,
+    { title: `Clear Stock ${targetType} Data`, okText: 'Clear Data' }
+  );
+  if (!confirmed) return;
+
+  const batchId = Date.now();
+  const nextRecords = {};
+  Object.keys(records).forEach(d => {
+    const rows = Array.isArray(records[d]) ? records[d] : [];
+    nextRecords[d] = rows.map(r => {
+      const rowType = r && r.type === 'OUT' ? 'OUT' : 'IN';
+      if (rowType === targetType && !r[hiddenField]){
+        return { ...r, [hiddenField]: true, [batchField]: batchId };
+      }
+      return r;
+    });
+  });
+
+  if (!saveAllRecords(nextRecords)) return;
+  const undoState = getHistoryUndoState();
+  undoState[targetType] = batchId;
+  saveHistoryUndoState(undoState);
+
+  updateClearHistoryBtnVisibility();
+  renderByDateGroups();
+  showToast(`Cleared Stock ${targetType} dashboard. You can click "Undo Deletion" to restore.`, 'success');
+});
+
+undoHistoryClearBtn.addEventListener('click', () => {
+  if (inventorySubView !== 'byDate') return;
+  const targetType = historyTypeFilter.value;
+  if (targetType !== 'IN' && targetType !== 'OUT') return;
+
+  const undoState = getHistoryUndoState();
+  const batchId = undoState[targetType];
+  if (!batchId) return;
+
+  const hiddenField = targetType === 'IN' ? 'hiddenFromInView' : 'hiddenFromOutView';
+  const batchField = targetType === 'IN' ? 'inClearedBatch' : 'outClearedBatch';
+  const records = getAllRecords();
+  let restoredCount = 0;
+
+  const nextRecords = {};
+  Object.keys(records).forEach(d => {
+    const rows = Array.isArray(records[d]) ? records[d] : [];
+    nextRecords[d] = rows.map(r => {
+      if (r && r[batchField] === batchId){
+        restoredCount++;
+        const copy = { ...r };
+        delete copy[hiddenField];
+        delete copy[batchField];
+        return copy;
+      }
+      return r;
+    });
+  });
+
+  if (!saveAllRecords(nextRecords)) return;
+  delete undoState[targetType];
+  saveHistoryUndoState(undoState);
+
+  updateClearHistoryBtnVisibility();
+  renderByDateGroups();
+  showToast(
+    restoredCount
+      ? `Restored ${restoredCount} Stock ${targetType} record${restoredCount === 1 ? '' : 's'}.`
+      : `Nothing to restore for Stock ${targetType}.`,
+    'success'
+  );
+});
 
 inventoryTbody.addEventListener('click', async (e) => {
   const stepBtn = e.target.closest('.qty-step-btn');
@@ -755,7 +972,13 @@ inventoryTbody.addEventListener('click', async (e) => {
     if (!item) return;
 
     const delta = Number(stepBtn.dataset.step) || 0;
-    const nextQty = Math.max(0, parseNum(item.qty) + delta);
+    const currentQty = parseNum(item.qty);
+    if (delta < 0 && currentQty <= 0){
+      showToast(`Insufficient stock for "${item.name || item.code || 'item'}". Available stock is 0.`, 'error');
+      return;
+    }
+
+    const nextQty = Math.max(0, currentQty + delta);
     applyInventoryQtyChange(tr, index, nextQty);
     return;
   }
@@ -769,16 +992,15 @@ inventoryTbody.addEventListener('click', async (e) => {
   if (!targetItem) return;
 
   const label = targetItem.name || targetItem.code || 'this item';
-  const confirmed = await showConfirm(`Remove "${label}" from Inventory? This will also remove its synced entry from Info.`);
+  const confirmed = await showConfirm(`Remove "${label}" from Inventory? Past transaction history will be kept.`);
   if (!confirmed) return;
 
   inventory.splice(index, 1);
   if (!saveInventory(inventory)) return;
-  removeItemFromByDate(targetItem.name, targetItem.code);
   syncInventoryToInfo();
   refreshAutocompleteLists();
   renderInventory();
-  showToast('Item removed from Inventory, By Date & Info.', 'success');
+  showToast('Item removed from Inventory & Info.', 'success');
 });
 
 inventoryTbody.addEventListener('focusin', (e) => {
@@ -801,8 +1023,8 @@ inventoryTbody.addEventListener('change', (e) => {
   const index = Number(tr.dataset.inventoryIndex);
 
   if (e.target.classList.contains('qty-step-input')){
-    const nextQty = Math.max(0, parseNum(e.target.value));
-    applyInventoryQtyChange(tr, index, nextQty);
+    const raw = parseNum(e.target.value);
+    applyInventoryQtyChange(tr, index, raw);
     return;
   }
 
@@ -1338,38 +1560,31 @@ function refreshAutocompleteLists(){
   });
 }
 
-function recordItemDeltaByDate(name, code, qtyDelta, cost, dateOverride){
-  const cleanName = String(name || '').trim();
-  const cleanCode = String(code || '').trim();
-  if (!cleanName && !cleanCode) return;
+function recordTransactionByDate(tx){
+  const cleanName = String(tx.name || '').trim();
+  const cleanCode = String(tx.code || '').trim();
+  const qty = Math.max(0, parseNum(tx.quantity));
+  if ((!cleanName && !cleanCode) || qty <= 0) return;
 
-  const date = dateOverride || getLocalDateString();
+  const type = tx.type === 'OUT' ? 'OUT' : 'IN';
+  const date = tx.dateOverride || getLocalDateString();
+  const time = tx.time || getLocalTimeString();
+  const cost = Math.max(0, parseNum(tx.cost));
+
   const records = getAllRecords();
   const rows = Array.isArray(records[date]) ? records[date].map(r => ({ ...r })) : [];
-  const targetKey = makeItemKey(cleanName, cleanCode);
 
-  const existingIdx = rows.findIndex(r => makeItemKey(r.name, r.code) === targetKey);
-  if (existingIdx !== -1){
-    const existingRow = rows[existingIdx];
-    const nextQty = Math.max(0, parseNum(existingRow.quantity) + qtyDelta);
-    existingRow.quantity = nextQty;
-    if (cost !== undefined && cost !== null){
-      existingRow.cost = Math.max(0, parseNum(cost));
-    }
-  } else if (qtyDelta > 0 || cleanName || cleanCode){
-    rows.push({
-      quantity: Math.max(0, qtyDelta),
-      name: cleanName,
-      code: cleanCode,
-      cost: Math.max(0, parseNum(cost))
-    });
-  }
+  rows.push({
+    type,
+    quantity: qty,
+    name: cleanName,
+    code: cleanCode,
+    cost,
+    date,
+    time
+  });
 
-  if (rows.length){
-    records[date] = rows;
-  } else {
-    delete records[date];
-  }
+  records[date] = rows;
   saveAllRecords(records);
 
   if (activeView === 'inventory' && inventorySubView === 'byDate'){
@@ -1377,73 +1592,29 @@ function recordItemDeltaByDate(name, code, qtyDelta, cost, dateOverride){
   }
 }
 
-function updateItemCostInByDate(name, code, newCost){
-  const targetKey = makeItemKey(name, code);
-  const records = getAllRecords();
-  const dates = Object.keys(records).sort().reverse();
-  const costVal = Math.max(0, parseNum(newCost));
-  let updated = false;
-
-  for (const d of dates){
-    const rows = Array.isArray(records[d]) ? records[d] : [];
-    for (const r of rows){
-      if (makeItemKey(r.name, r.code) === targetKey){
-        r.cost = costVal;
-        updated = true;
-      }
-    }
-  }
-
-  if (updated){
-    saveAllRecords(records);
-    if (activeView === 'inventory' && inventorySubView === 'byDate'){
-      renderByDateGroups();
-    }
-  }
-}
-
-function removeItemFromByDate(name, code){
-  const targetKey = makeItemKey(name, code);
-  const records = getAllRecords();
-  let changed = false;
-
-  Object.keys(records).forEach(d => {
-    const rows = Array.isArray(records[d]) ? records[d] : [];
-    const filtered = rows.filter(r => makeItemKey(r.name, r.code) !== targetKey);
-    if (filtered.length !== rows.length){
-      changed = true;
-      if (filtered.length){
-        records[d] = filtered;
-      } else {
-        delete records[d];
-      }
-    }
-  });
-
-  if (changed){
-    saveAllRecords(records);
-    if (activeView === 'inventory' && inventorySubView === 'byDate'){
-      renderByDateGroups();
-    }
-  }
-}
-
 function ensureInventorySyncedToByDate(){
+  try {
+    if (localStorage.getItem('tabuko-bydate-migrated') === '1') return;
+  } catch (err) {}
+
   const inventory = getInventory();
-  if (!inventory.length) return;
+  if (!inventory.length){
+    try { localStorage.setItem('tabuko-bydate-migrated', '1'); } catch (err) {}
+    return;
+  }
 
   const records = getAllRecords();
-  const recordedQtyByKey = new Map();
+  const recordedKeys = new Set();
 
   Object.keys(records).forEach(d => {
     const rows = Array.isArray(records[d]) ? records[d] : [];
     rows.forEach(r => {
-      const key = makeItemKey(r.name, r.code);
-      recordedQtyByKey.set(key, (recordedQtyByKey.get(key) || 0) + parseNum(r.quantity));
+      recordedKeys.add(makeItemKey(r.name, r.code));
     });
   });
 
   const today = getLocalDateString();
+  const time = getLocalTimeString();
   const todayRows = Array.isArray(records[today]) ? records[today].map(r => ({ ...r })) : [];
   let changed = false;
 
@@ -1451,16 +1622,20 @@ function ensureInventorySyncedToByDate(){
     const name = String(item.name || '').trim();
     const code = String(item.code || '').trim();
     const key = makeItemKey(name, code);
-    if (!name && !code) return;
+    const qty = Math.max(0, parseNum(item.qty));
+    if ((!name && !code) || qty <= 0) return;
 
-    if (!recordedQtyByKey.has(key)){
+    if (!recordedKeys.has(key)){
       todayRows.push({
-        quantity: Math.max(0, parseNum(item.qty)),
+        type: 'IN',
+        quantity: qty,
         name,
         code,
-        cost: Math.max(0, parseNum(item.cost))
+        cost: Math.max(0, parseNum(item.cost)),
+        date: today,
+        time
       });
-      recordedQtyByKey.set(key, Math.max(0, parseNum(item.qty)));
+      recordedKeys.add(key);
       changed = true;
     }
   });
@@ -1469,46 +1644,64 @@ function ensureInventorySyncedToByDate(){
     records[today] = todayRows;
     saveAllRecords(records);
   }
+  try { localStorage.setItem('tabuko-bydate-migrated', '1'); } catch (err) {}
 }
 
 function renderByDateGroups(){
   const records = getAllRecords();
   const allDates = Object.keys(records).sort().reverse();
   const query = inventorySearchInput.value.trim().toLowerCase();
+  const typeFilter = historyTypeFilter ? historyTypeFilter.value : 'all';
   const today = getLocalDateString();
 
   byDateGroupsWrap.innerHTML = '';
 
   let visibleDatesCount = 0;
-  let allDatesUnits = 0;
-  let allDatesGrand = 0;
+  let totalInUnits = 0;
+  let totalOutUnits = 0;
+  let netValue = 0;
 
   allDates.forEach(date => {
     const rows = Array.isArray(records[date]) ? records[date] : [];
     const dateMatches = query && date.toLowerCase().includes(query);
 
-    const indexedRows = rows
-      .map((row, rowIndex) => ({ row, rowIndex }))
-      .filter(({ row }) => {
-        if (!query || dateMatches) return true;
-        return String(row.name || '').toLowerCase().includes(query) ||
-               String(row.code || '').toLowerCase().includes(query);
-      });
+    const chronological = rows.map((row, idx) => ({
+      row,
+      type: row.type === 'OUT' ? 'OUT' : 'IN',
+      idx
+    })).reverse();
 
-    if (indexedRows.length === 0) return;
+    const filteredRows = chronological.filter(({ row, type }) => {
+      if (typeFilter === 'IN' && (type !== 'IN' || row.hiddenFromInView)) return false;
+      if (typeFilter === 'OUT' && (type !== 'OUT' || row.hiddenFromOutView)) return false;
+      if (!query || dateMatches) return true;
+      return String(row.name || '').toLowerCase().includes(query) ||
+             String(row.code || '').toLowerCase().includes(query) ||
+             type.toLowerCase().includes(query);
+    });
+
+    if (filteredRows.length === 0) return;
 
     visibleDatesCount++;
 
-    let dateUnits = 0;
-    let dateSubtotal = 0;
-    indexedRows.forEach(({ row }) => {
-      const q = parseNum(row.quantity);
-      const c = parseNum(row.cost);
-      dateUnits += q;
-      dateSubtotal += q * c;
+    let dateInUnits = 0;
+    let dateOutUnits = 0;
+    let dateNetValue = 0;
+    filteredRows.forEach(({ row, type }) => {
+      const q = Math.max(0, parseNum(row.quantity));
+      const c = Math.max(0, parseNum(row.cost));
+      const amount = q * c;
+      if (type === 'OUT'){
+        dateOutUnits += q;
+        dateNetValue -= amount;
+      } else {
+        dateInUnits += q;
+        dateNetValue += amount;
+      }
     });
-    allDatesUnits += dateUnits;
-    allDatesGrand += dateSubtotal;
+    totalInUnits += dateInUnits;
+    totalOutUnits += dateOutUnits;
+    netValue += dateNetValue;
 
     const groupEl = document.createElement('div');
     groupEl.className = 'bydate-group';
@@ -1532,32 +1725,49 @@ function renderByDateGroups(){
       titleEl.appendChild(todayPill);
     }
 
-    const itemCountPill = document.createElement('span');
-    itemCountPill.className = 'count-badge';
-    itemCountPill.textContent = `${indexedRows.length} item${indexedRows.length === 1 ? '' : 's'}`;
-    titleEl.appendChild(itemCountPill);
+    const txCountPill = document.createElement('span');
+    txCountPill.className = 'count-badge';
+    txCountPill.textContent = `${filteredRows.length} transaction${filteredRows.length === 1 ? '' : 's'}`;
+    titleEl.appendChild(txCountPill);
 
     const summaryEl = document.createElement('div');
     summaryEl.className = 'bydate-group-summary';
-    summaryEl.innerHTML = `<span class="bydate-group-units">${formatComma(dateUnits, 0)} units</span><span>&middot;</span><span>Subtotal: <strong class="bydate-group-subtotal">${formatComma(dateSubtotal, 2)}</strong></span>`;
+
+    if (dateInUnits > 0){
+      const inPill = document.createElement('span');
+      inPill.className = 'tx-badge tx-badge-in';
+      inPill.textContent = `IN: +${formatComma(dateInUnits, 0)}`;
+      summaryEl.appendChild(inPill);
+    }
+    if (dateOutUnits > 0){
+      const outPill = document.createElement('span');
+      outPill.className = 'tx-badge tx-badge-out';
+      outPill.textContent = `OUT: −${formatComma(dateOutUnits, 0)}`;
+      summaryEl.appendChild(outPill);
+    }
 
     headerEl.append(titleEl, summaryEl);
 
     const tableWrap = document.createElement('div');
     tableWrap.className = 'panel-table-wrap';
 
+    const showTypeCol = typeFilter !== 'all';
     const table = document.createElement('table');
-    table.className = 'data-table bydate-group-table';
+    table.className = `data-table bydate-group-table${showTypeCol ? ' has-type-col' : ''}`;
 
     const thead = document.createElement('thead');
-    thead.innerHTML = '<tr><th>No.</th><th>Qty</th><th>Name</th><th>Name Code</th><th>Unit Cost</th><th>Total</th></tr>';
+    thead.innerHTML = showTypeCol
+      ? '<tr><th>No.</th><th>Type</th><th>Qty</th><th>Name</th><th>Name Code</th><th>Unit Cost</th><th>Total</th><th>Date</th></tr>'
+      : '<tr><th>No.</th><th>Qty</th><th>Name</th><th>Name Code</th><th>Unit Cost</th><th>Total</th><th>Date</th></tr>';
 
     const tbody = document.createElement('tbody');
 
-    indexedRows.forEach(({ row }, displayIdx) => {
+    filteredRows.forEach(({ row, type }, displayIdx) => {
       const qty = Math.max(0, parseNum(row.quantity));
       const cost = Math.max(0, parseNum(row.cost));
       const total = qty * cost;
+      const rowDate = row.date || date;
+      const dateLabel = row.time ? `${rowDate} · ${row.time}` : rowDate;
 
       const tr = document.createElement('tr');
 
@@ -1566,7 +1776,7 @@ function renderByDateGroups(){
 
       const tdQty = document.createElement('td');
       tdQty.className = 'cell-text qty-col';
-      tdQty.textContent = formatComma(qty, 0);
+      tdQty.textContent = `${type === 'OUT' ? '−' : '+'}${formatComma(qty, 0)}`;
 
       const tdName = document.createElement('td');
       tdName.className = 'cell-text';
@@ -1584,7 +1794,20 @@ function renderByDateGroups(){
       tdTotal.className = 'cell-text total-col';
       tdTotal.textContent = formatComma(total, 2);
 
-      tr.append(tdNo, tdQty, tdName, tdCode, tdCost, tdTotal);
+      const tdDate = document.createElement('td');
+      tdDate.className = 'cell-text';
+      tdDate.textContent = dateLabel;
+
+      if (showTypeCol){
+        const tdType = document.createElement('td');
+        const badge = document.createElement('span');
+        badge.className = `tx-badge ${type === 'OUT' ? 'tx-badge-out' : 'tx-badge-in'}`;
+        badge.textContent = type;
+        tdType.appendChild(badge);
+        tr.append(tdNo, tdType, tdQty, tdName, tdCode, tdCost, tdTotal, tdDate);
+      } else {
+        tr.append(tdNo, tdQty, tdName, tdCode, tdCost, tdTotal, tdDate);
+      }
       tbody.appendChild(tr);
     });
 
@@ -1598,16 +1821,18 @@ function renderByDateGroups(){
     const empty = document.createElement('div');
     empty.className = 'bydate-empty-state';
     empty.textContent = allDates.length === 0
-      ? 'No items recorded yet. Add an item above — it will be tracked by date automatically.'
-      : 'No recorded items match your search.';
+      ? 'No Stock IN or Stock OUT transactions yet. Record an item in All Items to start tracking.'
+      : 'No transactions match your search or filter.';
     byDateGroupsWrap.appendChild(empty);
   }
 
-  inventoryCountBadge.textContent = query
+  const netUnits = totalInUnits - totalOutUnits;
+  inventoryCountBadge.textContent = (query || typeFilter !== 'all')
     ? `${visibleDatesCount} of ${allDates.length} date${allDates.length === 1 ? '' : 's'}`
     : `${allDates.length} date${allDates.length === 1 ? '' : 's'}`;
-  inventoryUnitsSummary.textContent = `${formatComma(allDatesUnits, 0)} total units`;
-  inventoryGrandTotal.textContent = formatComma(allDatesGrand, 2);
+  inventoryUnitsSummary.textContent = `IN: +${formatComma(totalInUnits, 0)} · OUT: −${formatComma(totalOutUnits, 0)} · Net: ${formatComma(netUnits, 0)} units`;
+  inventoryGrandTotal.textContent = formatComma(netValue, 2);
+  updateClearHistoryBtnVisibility();
 }
 
 /* ===== BACKUP EXPORT / IMPORT (.json) ===== */
@@ -1665,6 +1890,10 @@ importBackupInput.addEventListener('change', async (e) => {
       return;
     }
 
+    try {
+      localStorage.removeItem('tabuko-bydate-migrated');
+      localStorage.removeItem(HISTORY_UNDO_KEY);
+    } catch (err) {}
     ensureInventorySyncedToByDate();
     syncInventoryToInfo();
     refreshAutocompleteLists();
