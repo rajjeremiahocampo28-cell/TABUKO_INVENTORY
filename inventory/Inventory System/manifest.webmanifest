@@ -1,0 +1,19 @@
+{
+  "name": "Tabuko Energy Network Corporation — Inventory System",
+  "short_name": "Tabuko Inventory",
+  "description": "Offline-ready inventory management, daily history, and equipment info system for Tabuko Energy Network Corporation.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6f4",
+  "theme_color": "#168a4d",
+  "icons": [
+    {
+      "src": "./Tabuko_logo.png",
+      "sizes": "500x500",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "./",
+  "name": "Tabuko Energy Network Corporation — Inventory System",
+  "short_name": "Tabuko Inventory",
+  "description": "Inventory, stock history, and equipment info for Tabuko Energy Network Corporation — works online and offline, synced across devices with Supabase.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#f4f6f4",
+  "theme_color": "#168a4d",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

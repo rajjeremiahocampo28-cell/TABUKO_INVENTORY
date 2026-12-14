@@ -94,8 +94,23 @@ document.addEventListener('keydown', (e) => {
 const INVENTORY_KEY = 'tabuko-inventory';
 const RECORDS_KEY = 'tabuko-by-date-records';
 const INFO_KEY = 'tabuko-info-rows';
+const HISTORY_UNDO_KEY = 'tabuko-history-undo';
+const MIGRATED_KEY = 'tabuko-bydate-migrated';
 
-function readStorageJSON(key, fallback){
+const memoryStore = {
+  [INVENTORY_KEY]: [],
+  [RECORDS_KEY]: {},
+  [INFO_KEY]: [],
+  [HISTORY_UNDO_KEY]: {},
+  [MIGRATED_KEY]: null
+};
+
+let databaseOnline = false;
+let baseUpdatedAt = '';
+let persistChain = Promise.resolve();
+let persistTimer = null;
+
+function readLocalJSON(key, fallback){
   try{
     const raw = localStorage.getItem(key);
     if (!raw) return fallback;
@@ -106,15 +121,144 @@ function readStorageJSON(key, fallback){
   }
 }
 
+function mirrorLocal(key, value){
+  try{
+    if (value === null || value === undefined) localStorage.removeItem(key);
+    else localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+  } catch (err){}
+}
+
+function snapshotState(){
+  return {
+    inventory: Array.isArray(memoryStore[INVENTORY_KEY]) ? memoryStore[INVENTORY_KEY] : [],
+    byDateRecords: memoryStore[RECORDS_KEY] && typeof memoryStore[RECORDS_KEY] === 'object' ? memoryStore[RECORDS_KEY] : {},
+    infoRows: Array.isArray(memoryStore[INFO_KEY]) ? memoryStore[INFO_KEY] : [],
+    historyUndo: memoryStore[HISTORY_UNDO_KEY] && typeof memoryStore[HISTORY_UNDO_KEY] === 'object' ? memoryStore[HISTORY_UNDO_KEY] : {},
+    byDateMigrated: memoryStore[MIGRATED_KEY] === '1',
+    baseUpdatedAt
+  };
+}
+
+function applyState(data){
+  memoryStore[INVENTORY_KEY] = Array.isArray(data.inventory) ? data.inventory : [];
+  memoryStore[RECORDS_KEY] = data.byDateRecords && typeof data.byDateRecords === 'object' && !Array.isArray(data.byDateRecords)
+    ? data.byDateRecords
+    : {};
+  memoryStore[INFO_KEY] = Array.isArray(data.infoRows) ? data.infoRows : [];
+  memoryStore[HISTORY_UNDO_KEY] = data.historyUndo && typeof data.historyUndo === 'object' && !Array.isArray(data.historyUndo)
+    ? data.historyUndo
+    : {};
+  memoryStore[MIGRATED_KEY] = data.byDateMigrated ? '1' : null;
+  baseUpdatedAt = typeof data.updatedAt === 'string' ? data.updatedAt : '';
+  mirrorLocal(INVENTORY_KEY, memoryStore[INVENTORY_KEY]);
+  mirrorLocal(RECORDS_KEY, memoryStore[RECORDS_KEY]);
+  mirrorLocal(INFO_KEY, memoryStore[INFO_KEY]);
+  mirrorLocal(HISTORY_UNDO_KEY, memoryStore[HISTORY_UNDO_KEY]);
+  mirrorLocal(MIGRATED_KEY, memoryStore[MIGRATED_KEY]);
+}
+
+function loadMemoryFromLocal(){
+  memoryStore[INVENTORY_KEY] = readLocalJSON(INVENTORY_KEY, []);
+  if (!Array.isArray(memoryStore[INVENTORY_KEY])) memoryStore[INVENTORY_KEY] = [];
+  const records = readLocalJSON(RECORDS_KEY, {});
+  memoryStore[RECORDS_KEY] = records && !Array.isArray(records) ? records : {};
+  memoryStore[INFO_KEY] = readLocalJSON(INFO_KEY, []);
+  if (!Array.isArray(memoryStore[INFO_KEY])) memoryStore[INFO_KEY] = [];
+  const undo = readLocalJSON(HISTORY_UNDO_KEY, {});
+  memoryStore[HISTORY_UNDO_KEY] = undo && !Array.isArray(undo) ? undo : {};
+  memoryStore[MIGRATED_KEY] = localStorage.getItem(MIGRATED_KEY);
+}
+
+function stateHasData(data){
+  const inventory = data && data.inventory;
+  const records = data && data.byDateRecords;
+  const infoRows = data && data.infoRows;
+  return (Array.isArray(inventory) && inventory.length > 0) ||
+    (records && typeof records === 'object' && !Array.isArray(records) && Object.keys(records).length > 0) ||
+    (Array.isArray(infoRows) && infoRows.length > 0);
+}
+
+function localHasData(){
+  return stateHasData({
+    inventory: readLocalJSON(INVENTORY_KEY, []),
+    byDateRecords: readLocalJSON(RECORDS_KEY, {}),
+    infoRows: readLocalJSON(INFO_KEY, [])
+  });
+}
+
+function setDbStatus(online){
+  const el = document.getElementById('dbStatus');
+  if (!el) return;
+  el.hidden = false;
+  el.textContent = online ? 'Saved in database' : 'Browser only — start the database';
+  el.classList.toggle('db-status-off', !online);
+}
+
+async function persistNow(){
+  const res = await fetch('/api/state', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(snapshotState()),
+    keepalive: true
+  });
+  if (res.status === 409){
+    const fresh = await fetch('/api/state', { cache: 'no-store' });
+    if (fresh.ok) applyState(await fresh.json());
+    return;
+  }
+  if (!res.ok) throw new Error('save failed');
+  const result = await res.json();
+  if (result && typeof result.updatedAt === 'string') baseUpdatedAt = result.updatedAt;
+}
+
+function queuePersist(){
+  if (!databaseOnline) return;
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistChain = persistChain
+      .then(() => persistNow())
+      .catch(() => {
+        showToast('Could not save to the database. Leave Start Inventory running and try again.', 'error');
+      });
+  }, 150);
+}
+
+function readStorageJSON(key, fallback){
+  const parsed = memoryStore[key];
+  if (parsed === undefined || parsed === null) return fallback;
+  return typeof parsed === 'object' ? parsed : fallback;
+}
+
 function writeStorageJSON(key, value){
   try{
-    localStorage.setItem(key, JSON.stringify(value));
+    memoryStore[key] = value;
+    mirrorLocal(key, value);
+    queuePersist();
     return true;
   } catch (err){
-    showAlert('Browser storage is full or unavailable. Try exporting a JSON backup or removing large photos.');
+    showAlert('Could not save. Leave the Start Inventory window open, or export a JSON backup.');
     return false;
   }
 }
+
+function setMigratedFlag(on){
+  memoryStore[MIGRATED_KEY] = on ? '1' : null;
+  mirrorLocal(MIGRATED_KEY, memoryStore[MIGRATED_KEY]);
+  queuePersist();
+}
+
+window.addEventListener('pagehide', () => {
+  if (!databaseOnline) return;
+  clearTimeout(persistTimer);
+  try{
+    fetch('/api/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(snapshotState()),
+      keepalive: true
+    });
+  } catch (err){}
+});
 
 function escapeHTML(str){
   return String(str ?? '')
@@ -290,7 +434,6 @@ const clearHistoryTypeBtn = document.getElementById('clearHistoryTypeBtn');
 const undoHistoryClearBtn = document.getElementById('undoHistoryClearBtn');
 const printInventoryBtn = document.getElementById('printInventoryBtn');
 
-const HISTORY_UNDO_KEY = 'tabuko-history-undo';
 const saveAsInventoryBtn = document.getElementById('saveAsInventoryBtn');
 
 const inventoryAllView = document.getElementById('inventoryAllView');
@@ -299,8 +442,6 @@ const byDateGroupsWrap = document.getElementById('byDateGroupsWrap');
 const invViewAllBtn = document.getElementById('invViewAllBtn');
 const invViewByDateBtn = document.getElementById('invViewByDateBtn');
 
-const invTxInBtn = document.getElementById('invTxInBtn');
-const invTxOutBtn = document.getElementById('invTxOutBtn');
 const invAddQty = document.getElementById('invAddQty');
 const invAddQtyMinus = document.getElementById('invAddQtyMinus');
 const invAddQtyPlus = document.getElementById('invAddQtyPlus');
@@ -309,8 +450,6 @@ const invAddCode = document.getElementById('invAddCode');
 const invAddCost = document.getElementById('invAddCost');
 const invAddTotal = document.getElementById('invAddTotal');
 const invAddItemBtn = document.getElementById('invAddItemBtn');
-
-let currentTxType = 'IN';
 
 function makeItemKey(name, code){
   return `${String(name || '').trim().toLowerCase()}||${String(code || '').trim().toLowerCase()}`;
@@ -633,23 +772,6 @@ function tryAutofillInvAdd(changedField){
   }
 }
 
-function setTransactionType(type){
-  currentTxType = type === 'OUT' ? 'OUT' : 'IN';
-  const isOut = currentTxType === 'OUT';
-
-  invTxInBtn.classList.toggle('active', !isOut);
-  invTxInBtn.setAttribute('aria-pressed', String(!isOut));
-  invTxOutBtn.classList.toggle('active', isOut);
-  invTxOutBtn.setAttribute('aria-pressed', String(isOut));
-
-  invAddItemBtn.textContent = isOut ? '− Stock OUT' : '+ Stock IN';
-  invAddItemBtn.classList.toggle('btn-primary', !isOut);
-  invAddItemBtn.classList.toggle('btn-danger', isOut);
-}
-
-invTxInBtn.addEventListener('click', () => setTransactionType('IN'));
-invTxOutBtn.addEventListener('click', () => setTransactionType('OUT'));
-
 async function addItemFromInventoryBar(){
   const name = invAddName.value.trim();
   const code = invAddCode.value.trim();
@@ -670,84 +792,41 @@ async function addItemFromInventoryBar(){
   const inventory = getInventory().map(item => ({ ...item }));
   const existing = findInventoryItemSmart(inventory, name, code);
   const rawCost = invAddCost.value.trim();
+  const cost = rawCost === '' && existing
+    ? parseNum(existing.cost)
+    : Math.max(0, parseNum(rawCost));
 
-  if (currentTxType === 'OUT'){
-    if (!existing){
-      await showAlert(`Cannot record Stock OUT: "${name || code}" is not in Inventory.`);
-      invAddName.focus();
-      return;
-    }
+  const targetName = existing ? existing.name : name;
+  const targetCode = existing ? existing.code : code;
 
-    const available = Math.max(0, parseNum(existing.qty));
-    const itemLabel = existing.name || existing.code || name || code;
-    if (available <= 0){
-      await showAlert(`Insufficient stock for "${itemLabel}". Available stock is 0.`);
-      return;
-    }
-    if (qty > available){
-      await showAlert(`Insufficient stock for "${itemLabel}". Available: ${formatComma(available, 0)}, requested OUT: ${formatComma(qty, 0)}.`);
-      invAddQty.focus();
-      return;
-    }
-
-    const txCost = rawCost === '' ? parseNum(existing.cost) : Math.max(0, parseNum(rawCost));
-    existing.qty = available - qty;
+  if (existing){
+    existing.qty = parseNum(existing.qty) + qty;
+    if (rawCost !== '') existing.cost = cost;
     existing.total = existing.qty * parseNum(existing.cost);
-
-    if (!saveInventory(inventory)) return;
-
-    recordTransactionByDate({
-      type: 'OUT',
-      name: existing.name,
-      code: existing.code,
-      quantity: qty,
-      cost: txCost
-    });
-    syncInventoryToInfo();
-    refreshAutocompleteLists();
-    renderInventoryActiveView();
-
-    showToast(
-      `Stock OUT: −${formatComma(qty, 0)} "${itemLabel}" (Remaining: ${formatComma(existing.qty, 0)}).`,
-      'success'
-    );
   } else {
-    const cost = rawCost === '' && existing
-      ? parseNum(existing.cost)
-      : Math.max(0, parseNum(rawCost));
-
-    const targetName = existing ? existing.name : name;
-    const targetCode = existing ? existing.code : code;
-
-    if (existing){
-      existing.qty = parseNum(existing.qty) + qty;
-      if (rawCost !== '') existing.cost = cost;
-      existing.total = existing.qty * parseNum(existing.cost);
-    } else {
-      inventory.push({ name: targetName, code: targetCode, qty, cost, total: qty * cost });
-    }
-
-    if (!saveInventory(inventory)) return;
-
-    recordTransactionByDate({
-      type: 'IN',
-      name: targetName,
-      code: targetCode,
-      quantity: qty,
-      cost
-    });
-    syncInventoryToInfo();
-    refreshAutocompleteLists();
-    renderInventoryActiveView();
-
-    const label = targetName || targetCode;
-    showToast(
-      existing
-        ? `Stock IN: +${formatComma(qty, 0)} "${label}" (Total: ${formatComma(existing.qty, 0)}).`
-        : `Stock IN: Added "${label}" (+${formatComma(qty, 0)}) & synced to Info.`,
-      'success'
-    );
+    inventory.push({ name: targetName, code: targetCode, qty, cost, total: qty * cost });
   }
+
+  if (!saveInventory(inventory)) return;
+
+  recordTransactionByDate({
+    type: 'IN',
+    name: targetName,
+    code: targetCode,
+    quantity: qty,
+    cost
+  });
+  syncInventoryToInfo();
+  refreshAutocompleteLists();
+  renderInventoryActiveView();
+
+  const label = targetName || targetCode;
+  showToast(
+    existing
+      ? `Updated "${label}" (+${formatComma(qty, 0)} qty) & synced to Info.`
+      : `Added "${label}" to Inventory & synced to Info!`,
+    'success'
+  );
 
   invAddQty.value = '1';
   invAddName.value = '';
@@ -992,15 +1071,16 @@ inventoryTbody.addEventListener('click', async (e) => {
   if (!targetItem) return;
 
   const label = targetItem.name || targetItem.code || 'this item';
-  const confirmed = await showConfirm(`Remove "${label}" from Inventory? Past transaction history will be kept.`);
+  const confirmed = await showConfirm(`Remove "${label}" from Inventory? This will also remove its records from By Date (History) and Info.`);
   if (!confirmed) return;
 
   inventory.splice(index, 1);
   if (!saveInventory(inventory)) return;
+  removeItemFromByDate(targetItem.name, targetItem.code);
   syncInventoryToInfo();
   refreshAutocompleteLists();
   renderInventory();
-  showToast('Item removed from Inventory & Info.', 'success');
+  showToast('Item removed from Inventory, By Date & Info.', 'success');
 });
 
 inventoryTbody.addEventListener('focusin', (e) => {
@@ -1560,6 +1640,29 @@ function refreshAutocompleteLists(){
   });
 }
 
+function removeItemFromByDate(name, code){
+  const targetKey = makeItemKey(name, code);
+  const records = getAllRecords();
+  let changed = false;
+
+  Object.keys(records).forEach(d => {
+    const rows = Array.isArray(records[d]) ? records[d] : [];
+    const filtered = rows.filter(r => makeItemKey(r.name, r.code) !== targetKey);
+    if (filtered.length !== rows.length){
+      changed = true;
+      if (filtered.length){
+        records[d] = filtered;
+      } else {
+        delete records[d];
+      }
+    }
+  });
+
+  if (changed){
+    saveAllRecords(records);
+  }
+}
+
 function recordTransactionByDate(tx){
   const cleanName = String(tx.name || '').trim();
   const cleanCode = String(tx.code || '').trim();
@@ -1593,13 +1696,11 @@ function recordTransactionByDate(tx){
 }
 
 function ensureInventorySyncedToByDate(){
-  try {
-    if (localStorage.getItem('tabuko-bydate-migrated') === '1') return;
-  } catch (err) {}
+  if (memoryStore[MIGRATED_KEY] === '1') return;
 
   const inventory = getInventory();
   if (!inventory.length){
-    try { localStorage.setItem('tabuko-bydate-migrated', '1'); } catch (err) {}
+    setMigratedFlag(true);
     return;
   }
 
@@ -1644,7 +1745,7 @@ function ensureInventorySyncedToByDate(){
     records[today] = todayRows;
     saveAllRecords(records);
   }
-  try { localStorage.setItem('tabuko-bydate-migrated', '1'); } catch (err) {}
+  setMigratedFlag(true);
 }
 
 function renderByDateGroups(){
@@ -1890,10 +1991,9 @@ importBackupInput.addEventListener('change', async (e) => {
       return;
     }
 
-    try {
-      localStorage.removeItem('tabuko-bydate-migrated');
-      localStorage.removeItem(HISTORY_UNDO_KEY);
-    } catch (err) {}
+    memoryStore[HISTORY_UNDO_KEY] = {};
+    mirrorLocal(HISTORY_UNDO_KEY, {});
+    setMigratedFlag(false);
     ensureInventorySyncedToByDate();
     syncInventoryToInfo();
     refreshAutocompleteLists();
@@ -1908,6 +2008,64 @@ importBackupInput.addEventListener('change', async (e) => {
 });
 
 /* ===== INITIALIZE ON LOAD ===== */
-ensureInventorySyncedToByDate();
-syncInventoryToInfo();
-showHero();
+async function startApp(){
+  try{
+    const res = await fetch('/api/state', { cache: 'no-store' });
+    if (!res.ok) throw new Error('database unavailable');
+    const data = await res.json();
+    databaseOnline = true;
+    if (stateHasData(data)){
+      applyState(data);
+    } else if (localHasData()){
+      loadMemoryFromLocal();
+      await persistNow();
+    } else {
+      applyState(data);
+    }
+    setDbStatus(true);
+  } catch (err){
+    databaseOnline = false;
+    loadMemoryFromLocal();
+    setDbStatus(false);
+    showAlert('The database is not running, so new entries stay in this browser only and can disappear. Close this page, then double-click "Start Inventory.bat" and use the page it opens.');
+  }
+
+  ensureInventorySyncedToByDate();
+  syncInventoryToInfo();
+  showHero();
+}
+
+startApp();
+
+/* ===== PWA SERVICE WORKER & INSTALL PROMPT ===== */
+const installAppBtn = document.getElementById('installAppBtn');
+let deferredInstallPrompt = null;
+
+if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  if (installAppBtn) installAppBtn.hidden = false;
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  if (installAppBtn) installAppBtn.hidden = true;
+});
+
+if (installAppBtn){
+  installAppBtn.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    await deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    if (outcome === 'accepted'){
+      deferredInstallPrompt = null;
+      installAppBtn.hidden = true;
+    }
+  });
+}

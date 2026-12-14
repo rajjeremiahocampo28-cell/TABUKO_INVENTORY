@@ -4,8 +4,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#168a4d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Tabuko Inventory">
   <title>Tabuko Energy Network Corporation — Inventory System</title>
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="Tabuko_logo.png">
+  <link rel="apple-touch-icon" href="Tabuko_logo.png">
   <link rel="stylesheet" href="style.css">
 </head>
 
@@ -144,23 +150,16 @@
         </div>
       </div>
 
-      <div class="inventory-add-bar" id="inventoryAddBar" aria-label="Record Stock IN or Stock OUT">
-        <div class="inventory-add-field inventory-add-type">
-          <label>Transaction</label>
-          <div class="tx-type-toggle" role="group" aria-label="Transaction type">
-            <button type="button" class="tx-type-btn tx-type-in active" id="invTxInBtn" data-tx-type="IN" aria-pressed="true">IN</button>
-            <button type="button" class="tx-type-btn tx-type-out" id="invTxOutBtn" data-tx-type="OUT" aria-pressed="false">OUT</button>
-          </div>
-        </div>
+      <div class="inventory-add-bar" id="inventoryAddBar" aria-label="Quick add item to Inventory">
         <div class="inventory-add-field inventory-add-qty">
           <label for="invAddQty">Qty</label>
           <div class="qty-stepper">
             <button type="button" class="qty-step-btn" id="invAddQtyMinus"
-              aria-label="Decrease quantity">&minus;</button>
+              aria-label="Decrease new item quantity">&minus;</button>
             <input type="text" id="invAddQty" class="qty-step-input" inputmode="decimal" value="1"
-              aria-label="Transaction quantity">
+              aria-label="New item quantity">
             <button type="button" class="qty-step-btn" id="invAddQtyPlus"
-              aria-label="Increase quantity">+</button>
+              aria-label="Increase new item quantity">+</button>
           </div>
         </div>
         <div class="inventory-add-field inventory-add-name">
@@ -183,7 +182,7 @@
           <strong id="invAddTotal">0.00</strong>
         </div>
         <div class="inventory-add-action">
-          <button type="button" class="btn btn-primary btn-sm" id="invAddItemBtn">+ Stock IN</button>
+          <button type="button" class="btn btn-primary btn-sm" id="invAddItemBtn">+ Add Item</button>
         </div>
       </div>
 
@@ -277,8 +276,9 @@
   </main>
 
   <footer>
-    <p>&copy; 2026 Tabuko Energy Network Corporation &middot; Inventory Management System</p>
+    <p>&copy; 2026 Tabuko Energy Network Corporation &middot; Inventory Management System <span class="db-status" id="dbStatus" hidden>Saved in database</span></p>
     <div class="footer-backup" aria-label="Data backup tools">
+      <button type="button" class="footer-backup-btn" id="installAppBtn" hidden>Install App</button>
       <button type="button" class="footer-backup-btn" id="exportBackupBtn">Export Backup (.json)</button>
       <button type="button" class="footer-backup-btn" id="importBackupBtn">Import Backup (.json)</button>
       <input type="file" id="importBackupInput" accept=".json,application/json" hidden>

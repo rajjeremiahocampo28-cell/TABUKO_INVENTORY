@@ -1,3 +1,11 @@
+@font-face{
+  font-family:'Ethnocentric';
+  src:url('fonts/Ethnocentric-Regular.otf') format('opentype');
+  font-weight:400;
+  font-style:normal;
+  font-display:swap;
+}
+
 :root{
   --ink:#1b211e;
   --muted:#5f6b64;
@@ -23,6 +31,7 @@
   --shadow-lg:0 24px 56px rgba(17, 24, 20, 0.16);
   --font-ui:"Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --font-serif:"Georgia", "Times New Roman", Times, serif;
+  --font-display:"Ethnocentric", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
 }
 
 *{ box-sizing:border-box; }
@@ -40,6 +49,16 @@ html, body{
 body{
   display:flex;
   flex-direction:column;
+}
+
+button, input, select, textarea{
+  font-family:inherit;
+}
+
+h1, h2, h3, h4, h5, h6,
+.company-title,
+.action-title{
+  font-family:var(--font-display);
 }
 
 .sr-only{
@@ -235,11 +254,11 @@ a:focus-visible{
 }
 
 .company-title{
-  font-family:var(--font-serif);
+  font-family:'Ethnocentric', var(--font-ui);
   font-size:16px;
   letter-spacing:0.6px;
   text-transform:uppercase;
-  font-weight:bold;
+  font-weight:400;
   color:var(--ink);
   line-height:1.2;
   white-space:nowrap;
@@ -1019,7 +1038,7 @@ main{
 /* Inventory Quick-Add Bar & Qty Stepper */
 .inventory-add-bar{
   display:grid;
-  grid-template-columns:110px 132px minmax(160px, 1.7fr) minmax(110px, 0.9fr) minmax(105px, 0.85fr) auto auto;
+  grid-template-columns:132px minmax(180px, 1.8fr) minmax(120px, 1fr) minmax(110px, 0.9fr) auto auto;
   align-items:end;
   gap:10px;
   padding:14px 22px;
@@ -1746,6 +1765,22 @@ footer p{
   margin:0;
 }
 
+.db-status{
+  display:inline-block;
+  margin-left:8px;
+  padding:2px 8px;
+  border-radius:999px;
+  background:var(--primary-soft);
+  color:var(--primary-dark);
+  font-weight:700;
+  letter-spacing:0.01em;
+}
+
+.db-status.db-status-off{
+  background:var(--danger-soft);
+  color:var(--danger);
+}
+
 .footer-backup{
   display:flex;
   align-items:center;
@@ -1779,13 +1814,13 @@ footer p{
 /* ===== RESPONSIVE (Tablet & Mobile) ===== */
 @media (max-width:860px){
   .inventory-add-bar{
-    grid-template-columns:110px 132px 1fr;
+    grid-template-columns:132px 1fr 1fr;
   }
   .inventory-add-name{
-    grid-column:1 / -1;
+    grid-column:auto;
   }
   .inventory-add-cost{
-    grid-column:auto;
+    grid-column:1 / 2;
   }
   .inventory-add-total{
     align-items:flex-start;
