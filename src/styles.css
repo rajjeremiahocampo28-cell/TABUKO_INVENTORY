@@ -707,6 +707,70 @@ main{
   width:100%;
 }
 
+/* Calendar date filter (By Date history) */
+.history-date-picker{
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+
+.history-date-label{
+  font-size:12px;
+  font-weight:700;
+  color:var(--muted);
+  text-transform:uppercase;
+  letter-spacing:0.4px;
+  white-space:nowrap;
+}
+
+.history-date-input{
+  min-height:38px;
+  padding:7px 10px;
+  font-size:13px;
+  font-family:var(--font-ui);
+  color:var(--ink);
+  border:1px solid var(--line-strong);
+  border-radius:var(--radius-sm);
+  background:#fff;
+  cursor:pointer;
+}
+
+.history-date-input:focus{
+  outline:2px solid var(--primary);
+  outline-offset:-1px;
+}
+
+.history-date-clear{
+  width:26px;
+  height:26px;
+  border-radius:50%;
+  border:1px solid var(--line-strong);
+  background:#fff;
+  color:var(--muted);
+  font-size:16px;
+  line-height:1;
+  cursor:pointer;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+}
+
+.history-date-clear:hover{
+  background:#fdeaea;
+  border-color:#f3c4c4;
+  color:#a12d2d;
+}
+
+.history-date-chips{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+  padding:10px 22px;
+  border-bottom:1px solid var(--line);
+  background:#fff;
+}
+
 /* Date Search & Quick Chips */
 .date-search-wrap{
   position:relative;
