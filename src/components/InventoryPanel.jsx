@@ -195,7 +195,50 @@ export default function InventoryPanel({
   const [addCost, setAddCost] = useState('');
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const [previewScale, setPreviewScale] = useState(1);
-  const [printDateFilter, setPrintDateFilter] = useState('all');
+  const [printDateFilter, setPrintDateFilter] = useState('today');
+  const [today, setToday] = useState(() => getLocalDateString());
+
+  // Roll the day over automatically at 12:00 AM so daily IN/OUT (and the
+  // printable sheet) start fresh even if the app stays open overnight.
+  useEffect(() => {
+    let timerId = null;
+
+    const tick = () => setToday(getLocalDateString());
+
+    const scheduleNextMidnight = () => {
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+        0,
+        0,
+        0,
+        0
+      );
+      const delay = Math.max(500, nextMidnight.getTime() - now.getTime());
+      timerId = window.setTimeout(() => {
+        tick();
+        scheduleNextMidnight();
+      }, delay);
+    };
+    scheduleNextMidnight();
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    // Safety net for devices that slept through midnight.
+    const interval = window.setInterval(tick, 60000);
+
+    window.addEventListener('focus', tick);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      if (timerId) window.clearTimeout(timerId);
+      window.clearInterval(interval);
+      window.removeEventListener('focus', tick);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
   const nameInputRef = useRef(null);
   const qtyInputRef = useRef(null);
   const historyDateInputRef = useRef(null);
@@ -353,7 +396,6 @@ export default function InventoryPanel({
   const historyData = useMemo(() => {
     const allDates = Object.keys(records || {}).sort().reverse();
     const q = searchQuery.trim().toLowerCase();
-    const today = getLocalDateString();
 
     const groups = [];
     let totalInUnits = 0;
@@ -423,7 +465,7 @@ export default function InventoryPanel({
       netUnits: totalInUnits - totalOutUnits,
       netValue
     };
-  }, [records, searchQuery, historyTypeFilter]);
+  }, [records, searchQuery, historyTypeFilter, today]);
 
   const visibleHistoryGroups = useMemo(() => {
     if (!historyDateFilter) return historyData.groups;
@@ -460,14 +502,20 @@ export default function InventoryPanel({
     [records]
   );
 
-  const printDate = useMemo(
-    () => new Date().toLocaleDateString('en-US', {
+  // "today" follows the local calendar and flips at 12:00 AM, so the daily
+  // IN/OUT (and the printable sheet) always restart with the new day.
+  const resolvedPrintDate = printDateFilter === 'today' ? today : printDateFilter;
+
+  const printDate = useMemo(() => {
+    const source = !resolvedPrintDate || resolvedPrintDate === 'all' ? today : resolvedPrintDate;
+    const [y, m, d] = String(source).split('-').map(Number);
+    const date = new Date(y || new Date().getFullYear(), (m || 1) - 1, d || 1);
+    return date.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'long',
       day: 'numeric'
-    }),
-    []
-  );
+    });
+  }, [resolvedPrintDate, today]);
 
   const printRows = useMemo(() => {
     if (isByDate) {
@@ -489,7 +537,6 @@ export default function InventoryPanel({
       return rows;
     }
 
-    const today = getLocalDateString();
     const todayRows = Array.isArray(records?.[today]) ? records[today] : [];
     const movementByKey = new Map();
 
@@ -519,12 +566,12 @@ export default function InventoryPanel({
         time: movement?.time || ''
       };
     });
-  }, [isByDate, historyData, filteredInventory, records]);
+  }, [isByDate, historyData, filteredInventory, records, today]);
 
   const printSheetRows = useMemo(() => {
-    if (!isByDate || printDateFilter === 'all') return printRows;
-    return printRows.filter((row) => (row.date || '') === printDateFilter);
-  }, [isByDate, printDateFilter, printRows]);
+    if (!isByDate || resolvedPrintDate === 'all') return printRows;
+    return printRows.filter((row) => (row.date || '') === resolvedPrintDate);
+  }, [isByDate, resolvedPrintDate, printRows]);
 
   const hasUndo = useMemo(() => {
     if (!isTypeDashboard) return false;
@@ -537,7 +584,7 @@ export default function InventoryPanel({
   }, [isTypeDashboard, historyTypeFilter, historyUndo, records]);
 
   const handlePrint = () => {
-    setPrintDateFilter(isByDate && historyDateFilter ? historyDateFilter : 'all');
+    setPrintDateFilter(isByDate && historyDateFilter ? historyDateFilter : 'today');
     setPrintPreviewOpen(true);
   };
 
@@ -1036,12 +1083,15 @@ export default function InventoryPanel({
                         value={printDateFilter}
                         onChange={(e) => setPrintDateFilter(e.target.value)}
                       >
+                        <option value="today">Today ({today})</option>
                         <option value="all">All dates</option>
-                        {historyDateOptions.map((date) => (
-                          <option key={date} value={date}>
-                            {date}
-                          </option>
-                        ))}
+                        {historyDateOptions
+                          .filter((date) => date !== today)
+                          .map((date) => (
+                            <option key={date} value={date}>
+                              {date}
+                            </option>
+                          ))}
                       </select>
                     </label>
                   )}
