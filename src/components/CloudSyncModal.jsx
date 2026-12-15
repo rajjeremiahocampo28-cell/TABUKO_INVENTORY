@@ -89,76 +89,77 @@ export default function CloudSyncModal({
       }}
     >
       <div className="confirm-box cloud-modal-box">
-        <h3 className="confirm-title" id="cloudModalTitle">Cloud Database Sync (Supabase)</h3>
+        <h3 className="confirm-title" id="cloudModalTitle">Cloud Database Sync</h3>
         <p className="cloud-modal-desc">
-          Connect your Supabase project so all items, history, and Info notes/photos stay synced across all your devices automatically.
+          {config?.fromEnv
+            ? 'Your data saves automatically to the shared cloud database. Nothing to set up.'
+            : 'Connect your Supabase project so all items, history, and Info notes/photos stay synced across all your devices automatically.'}
         </p>
 
-        <p className="cloud-modal-hint">
-          First time? Run <code>supabase/schema.sql</code> in the Supabase SQL Editor, then paste the
-          Project URL and anon key below. Use the same Workspace ID on every device.
-        </p>
+        {!config?.fromEnv && (
+          <p className="cloud-modal-hint">
+            First time? Run <code>supabase/schema.sql</code> in the Supabase SQL Editor, then paste the
+            Project URL and anon key below. Use the same Workspace ID on every device.
+          </p>
+        )}
 
-        <form className="cloud-form" onSubmit={handleSubmit}>
-          <label className="cloud-field">
-            <span>Supabase Project URL</span>
-            <input
-              type="url"
-              className="toolbar-input"
-              placeholder="https://xxxxx.supabase.co"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              required
-              disabled={Boolean(config?.fromEnv)}
-            />
-          </label>
+        {config?.fromEnv && (
+          <p className="cloud-modal-note">
+            Connected automatically on every device — no configuration needed.
+          </p>
+        )}
 
-          <label className="cloud-field">
-            <span>Supabase Anon Key</span>
-            <input
-              type="text"
-              className="toolbar-input"
-              placeholder="eyJhbGciOi..."
-              value={anonKey}
-              onChange={(e) => setAnonKey(e.target.value)}
-              required
-              disabled={Boolean(config?.fromEnv)}
-            />
-          </label>
+        {!config?.fromEnv && (
+          <form className="cloud-form" onSubmit={handleSubmit}>
+            <label className="cloud-field">
+              <span>Supabase Project URL</span>
+              <input
+                type="url"
+                className="toolbar-input"
+                placeholder="https://xxxxx.supabase.co"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                required
+              />
+            </label>
 
-          <label className="cloud-field">
-            <span>Workspace ID</span>
-            <input
-              type="text"
-              className="toolbar-input"
-              placeholder="default"
-              value={workspaceId}
-              onChange={(e) => setWorkspaceId(e.target.value)}
-              disabled={Boolean(config?.fromEnv)}
-            />
-          </label>
+            <label className="cloud-field">
+              <span>Supabase Anon Key</span>
+              <input
+                type="text"
+                className="toolbar-input"
+                placeholder="eyJhbGciOi..."
+                value={anonKey}
+                onChange={(e) => setAnonKey(e.target.value)}
+                required
+              />
+            </label>
 
-          {config?.fromEnv && (
-            <p className="cloud-modal-note">
-              Using the values from <code>.env</code> (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).
-            </p>
-          )}
+            <label className="cloud-field">
+              <span>Workspace ID</span>
+              <input
+                type="text"
+                className="toolbar-input"
+                placeholder="default"
+                value={workspaceId}
+                onChange={(e) => setWorkspaceId(e.target.value)}
+              />
+            </label>
 
-          <div className="cloud-status-row">
-            <span>Status: <strong>{cloudStatus}</strong></span>
-          </div>
+            <div className="cloud-status-row">
+              <span>Status: <strong>{cloudStatus}</strong></span>
+            </div>
 
-          {testResult && (
-            <p className={`cloud-test-result${testResult.startsWith('Failed') ? ' error' : ' ok'}`}>
-              {testResult}
-            </p>
-          )}
+            {testResult && (
+              <p className={`cloud-test-result${testResult.startsWith('Failed') ? ' error' : ' ok'}`}>
+                {testResult}
+              </p>
+            )}
 
-          <div className="confirm-actions cloud-actions">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
-              Close
-            </button>
-            {!config?.fromEnv && (
+            <div className="confirm-actions cloud-actions">
+              <button type="button" className="btn btn-secondary" onClick={onClose}>
+                Close
+              </button>
               <button
                 type="button"
                 className="btn btn-outline"
@@ -167,18 +168,42 @@ export default function CloudSyncModal({
               >
                 {testing ? 'Testing...' : 'Test Connection'}
               </button>
-            )}
-            {config && !config.fromEnv && (
-              <button
-                type="button"
-                className="btn btn-danger-outline"
-                onClick={onDisconnect}
-                disabled={busy}
-              >
-                Disconnect
+              {config && (
+                <button
+                  type="button"
+                  className="btn btn-danger-outline"
+                  onClick={onDisconnect}
+                  disabled={busy}
+                >
+                  Disconnect
+                </button>
+              )}
+              {config && (
+                <button
+                  type="button"
+                  className="btn btn-info"
+                  onClick={handleSyncNow}
+                  disabled={busy}
+                >
+                  {saving ? 'Syncing...' : 'Sync Now'}
+                </button>
+              )}
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                {saving ? 'Connecting...' : 'Save & Sync'}
               </button>
-            )}
-            {config && (
+            </div>
+          </form>
+        )}
+
+        {config?.fromEnv && (
+          <div className="cloud-actions cloud-actions-simple">
+            <span className="cloud-status-row">
+              Status: <strong>{cloudStatus}</strong>
+            </span>
+            <div className="cloud-actions-buttons">
+              <button type="button" className="btn btn-secondary" onClick={onClose}>
+                Close
+              </button>
               <button
                 type="button"
                 className="btn btn-info"
@@ -187,14 +212,9 @@ export default function CloudSyncModal({
               >
                 {saving ? 'Syncing...' : 'Sync Now'}
               </button>
-            )}
-            {!config?.fromEnv && (
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                {saving ? 'Connecting...' : 'Save & Sync'}
-              </button>
-            )}
+            </div>
           </div>
-        </form>
+        )}
       </div>
     </div>
   );

@@ -1,8 +1,6 @@
 import React from 'react';
 
-export default function Header({ activeView, onNavigate, storageMode = 'browser' }) {
-  const isDatabase = storageMode === 'database';
-
+export default function Header({ activeView, onNavigate }) {
   return (
     <header className="site-header">
       <button
@@ -44,17 +42,6 @@ export default function Header({ activeView, onNavigate, storageMode = 'browser'
             Info
           </button>
         </nav>
-
-        <span
-          className={`storage-pill ${isDatabase ? 'storage-pill-db' : 'storage-pill-local'}`}
-          title={
-            isDatabase
-              ? 'Data is saved in tabuko.db (SQLite)'
-              : 'Database server is not running. Data is saved in this browser only.'
-          }
-        >
-          {isDatabase ? 'Database' : 'Browser only'}
-        </span>
       </div>
     </header>
   );

@@ -25,3 +25,6 @@ tmp-ref/
 Thumbs.db
 .DS_Store
 *.log
+
+.vercel
+.env*

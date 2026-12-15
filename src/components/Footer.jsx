@@ -38,9 +38,11 @@ export default function Footer({
         &copy; 2026 Tabuko Energy Network Corporation &middot; Inventory Management System
         <button
           type="button"
-          className={`cloud-status-pill${isCloudConnected ? ' connected' : ''}`}
+          className={`cloud-status-pill${isCloudConnected ? ' connected' : ''}${
+            cloudStatus === 'Saving...' || cloudStatus === 'Syncing...' ? ' saving' : ''
+          }`}
           onClick={onOpenCloudSync}
-          title="Configure Cloud Database Sync"
+          title="Changes save automatically to the cloud database"
         >
           {cloudStatus}
         </button>

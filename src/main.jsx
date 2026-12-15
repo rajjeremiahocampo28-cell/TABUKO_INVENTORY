@@ -1,20 +1,14 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx';
-import { bootstrapStorage } from './utils/inventorySync.js';
 import './styles.css';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
-
-// Load the database state into localStorage before the first render,
-// so the app opens with the data saved in tabuko.db.
-bootstrapStorage().finally(() => {
-  root.render(
-    <React.StrictMode>
-      <App />
-    </React.StrictMode>
-  );
-});
+root.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
 
 if (
   import.meta.env.PROD &&

@@ -3,7 +3,7 @@
  * - API and Supabase requests are never cached (always fresh).
  * - Navigation is network-first, so a new deployment shows up immediately.
  */
-const CACHE_VERSION = 'tabuko-inventory-v2';
+const CACHE_VERSION = 'tabuko-inventory-v3';
 const CORE_ASSETS = [
   './',
   './index.html',

@@ -17,10 +17,7 @@ import {
   reconcileInventoryToByDate,
   updateCostInByDateRecords,
   removeItemFromByDateRecords,
-  saveTextFileWithPicker,
-  getStorageMode,
-  onStorageConflict,
-  STORAGE_STATUS_EVENT
+  saveTextFileWithPicker
 } from './utils/inventorySync.js';
 import Header from './components/Header.jsx';
 import Dashboard from './components/Dashboard.jsx';
@@ -77,7 +74,7 @@ export default function App() {
   const [lightbox, setLightbox] = useState(null);
   const [cloudConfig, setCloudConfig] = useState(() => getCloudConfig());
   const [cloudStatus, setCloudStatus] = useState(() =>
-    getCloudConfig() ? 'Syncing...' : 'Local Only'
+    getCloudConfig() ? 'Syncing...' : 'Not Connected'
   );
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
 
@@ -87,9 +84,8 @@ export default function App() {
   cloudConfigRef.current = cloudConfig;
   const cloudUpdatedAtRef = useRef('');
   const cloudPushTimerRef = useRef(null);
+  const cloudRetryTimerRef = useRef(null);
   const pendingCloudRef = useRef(null);
-  const [storageMode, setStorageMode] = useState(getStorageMode);
-  const announcedRef = useRef(false);
 
   const showToast = useCallback((message, type = '') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -98,30 +94,6 @@ export default function App() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 2600);
   }, []);
-
-  useEffect(() => {
-    const announce = (mode) => {
-      setStorageMode(mode);
-      if (mode === 'database') {
-        showToast('Connected to the database (tabuko.db).', 'success');
-      } else {
-        showToast(
-          'Database offline — saving in this browser only. Run "Start Inventory.bat" to use tabuko.db.',
-          'error'
-        );
-      }
-    };
-
-    // Bootstrap already ran before render, so report the current mode once.
-    if (!announcedRef.current) {
-      announcedRef.current = true;
-      announce(getStorageMode());
-    }
-
-    const handler = (event) => announce(event.detail);
-    window.addEventListener(STORAGE_STATUS_EVENT, handler);
-    return () => window.removeEventListener(STORAGE_STATUS_EVENT, handler);
-  }, [showToast]);
 
   const showConfirm = useCallback((message, options = {}) => {
     const alertOnly = Boolean(options.alertOnly);
@@ -149,16 +121,6 @@ export default function App() {
     [dialog]
   );
 
-  useEffect(() => {
-    return onStorageConflict(async () => {
-      await showAlert(
-        'Another window saved newer data. The page will reload to show the latest data.',
-        'Data Updated'
-      );
-      window.location.reload();
-    });
-  }, [showAlert]);
-
   const pushToCloudBackground = useCallback((cfg, stateSnapshot, immediate = false) => {
     if (!cfg) return;
     pendingCloudRef.current = stateSnapshot;
@@ -167,19 +129,35 @@ export default function App() {
       clearTimeout(cloudPushTimerRef.current);
       cloudPushTimerRef.current = null;
     }
+    if (cloudRetryTimerRef.current) {
+      clearTimeout(cloudRetryTimerRef.current);
+      cloudRetryTimerRef.current = null;
+    }
 
     const run = () => {
       cloudPushTimerRef.current = null;
       const target = pendingCloudRef.current;
       if (!target) return;
-      pendingCloudRef.current = null;
-      setCloudStatus('Syncing...');
+
+      setCloudStatus('Saving...');
       pushCloudState(cfg, target)
         .then((saved) => {
           if (saved && saved.updatedAt) cloudUpdatedAtRef.current = saved.updatedAt;
-          setCloudStatus('Cloud Synced');
+          if (pendingCloudRef.current === target) {
+            pendingCloudRef.current = null;
+            setCloudStatus('Cloud Synced');
+          } else {
+            // A newer change arrived while saving — send it right away.
+            cloudPushTimerRef.current = setTimeout(run, 150);
+          }
         })
-        .catch(() => setCloudStatus(navigator.onLine ? 'Cloud Error' : 'Offline (Local)'));
+        .catch(() => {
+          setCloudStatus(navigator.onLine ? 'Cloud Error' : 'Offline (Local)');
+          // Keep the change queued and retry automatically while online.
+          if (navigator.onLine) {
+            cloudRetryTimerRef.current = setTimeout(run, 5000);
+          }
+        });
     };
 
     if (immediate) {
@@ -187,14 +165,18 @@ export default function App() {
       return;
     }
 
-    setCloudStatus('Syncing...');
-    cloudPushTimerRef.current = setTimeout(run, 600);
+    setCloudStatus('Saving...');
+    cloudPushTimerRef.current = setTimeout(run, 400);
   }, []);
 
   const pullOrSeedCloud = useCallback(
     async (cfg, quiet = true) => {
       if (!cfg) {
-        setCloudStatus('Local Only');
+        setCloudStatus('Not Connected');
+        return false;
+      }
+      // Never overwrite changes that are still waiting to be uploaded.
+      if (pendingCloudRef.current) {
         return false;
       }
       setCloudStatus('Syncing...');
@@ -269,7 +251,14 @@ export default function App() {
 
     pullOrSeedCloud(cloudConfig, true);
 
-    const refresh = () => pullOrSeedCloud(cloudConfig, true);
+    const refresh = () => {
+      // If a change is still queued, push it first so nothing gets lost.
+      if (pendingCloudRef.current) {
+        pushToCloudBackground(cloudConfigRef.current, pendingCloudRef.current, true);
+        return;
+      }
+      pullOrSeedCloud(cloudConfig, true);
+    };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') refresh();
     };
@@ -288,7 +277,7 @@ export default function App() {
       window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [cloudConfig, pullOrSeedCloud]);
+  }, [cloudConfig, pullOrSeedCloud, pushToCloudBackground]);
 
   // Make sure a change made seconds before closing the tab still reaches Supabase.
   useEffect(() => {
@@ -296,12 +285,23 @@ export default function App() {
       const cfg = cloudConfigRef.current;
       const target = pendingCloudRef.current;
       if (!cfg || !target) return;
-      pendingCloudRef.current = null;
       if (cloudPushTimerRef.current) {
         clearTimeout(cloudPushTimerRef.current);
         cloudPushTimerRef.current = null;
       }
-      pushCloudState(cfg, target, { keepalive: true }).catch(() => {});
+      if (cloudRetryTimerRef.current) {
+        clearTimeout(cloudRetryTimerRef.current);
+        cloudRetryTimerRef.current = null;
+      }
+      pushCloudState(cfg, target, { keepalive: true })
+        .then((saved) => {
+          if (saved && saved.updatedAt) cloudUpdatedAtRef.current = saved.updatedAt;
+          // Only drop the queued change when it actually reached the database.
+          if (pendingCloudRef.current === target) pendingCloudRef.current = null;
+        })
+        .catch(() => {
+          // Keep it queued; the next open will upload it again.
+        });
     };
 
     const onVisibility = () => {
@@ -309,9 +309,11 @@ export default function App() {
     };
 
     window.addEventListener('pagehide', flushPending);
+    window.addEventListener('beforeunload', flushPending);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('pagehide', flushPending);
+      window.removeEventListener('beforeunload', flushPending);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
@@ -730,11 +732,7 @@ export default function App() {
 
   return (
     <>
-      <Header
-        activeView={activeView}
-        onNavigate={setActiveView}
-        storageMode={storageMode}
-      />
+      <Header activeView={activeView} onNavigate={setActiveView} />
       <ConfirmDialog dialog={dialog} onResolve={handleResolveDialog} />
       <Lightbox lightbox={lightbox} onClose={() => setLightbox(null)} />
       <ToastContainer toasts={toasts} />
@@ -802,7 +800,7 @@ export default function App() {
         onDisconnect={() => {
           saveCloudConfig(null);
           setCloudConfig(null);
-          setCloudStatus('Local Only');
+          setCloudStatus('Not Connected');
           setCloudModalOpen(false);
           showToast('Disconnected from cloud database.', 'success');
         }}
