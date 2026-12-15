@@ -1895,25 +1895,6 @@ footer p{
   color:var(--primary-dark);
 }
 
-.cloud-status-pill{
-  margin-left:10px;
-  font-family:var(--font-ui);
-  font-size:11px;
-  font-weight:700;
-  padding:3px 9px;
-  border-radius:999px;
-  border:1px solid var(--line);
-  background:var(--surface-soft);
-  color:var(--muted);
-  cursor:pointer;
-}
-
-.cloud-status-pill.connected{
-  background:var(--primary-soft);
-  border-color:#bfe3ce;
-  color:var(--primary-dark);
-}
-
 .cloud-modal-box{
   width:min(460px, 100%);
   text-align:left;
@@ -2022,12 +2003,6 @@ footer p{
   display:flex;
   gap:10px;
   justify-content:center;
-}
-
-.cloud-status-pill.saving{
-  background:var(--gold-soft);
-  border-color:#e8d7a6;
-  color:#8f6009;
 }
 
 .print-sheet{

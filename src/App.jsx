@@ -778,8 +778,6 @@ export default function App() {
       </main>
 
       <Footer
-        cloudStatus={cloudStatus}
-        isCloudConnected={Boolean(cloudConfig) && cloudStatus === 'Cloud Synced'}
         onOpenCloudSync={() => setCloudModalOpen(true)}
         onExportBackup={handleExportBackup}
         onImportBackup={handleImportBackup}
