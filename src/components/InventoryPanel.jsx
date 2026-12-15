@@ -176,6 +176,7 @@ export default function InventoryPanel({
   onQtyChange,
   onCostChange,
   onRemoveItem,
+  onClearAll,
   onClearHistoryType,
   onUndoHistoryClear,
   onClose,
@@ -724,17 +725,27 @@ export default function InventoryPanel({
         </div>
         <div className="toolbar-controls">
           {!isByDate && (
-            <select
-              className="toolbar-select"
-              aria-label="Sort inventory"
-              value={sortMode}
-              onChange={(e) => setSortMode(e.target.value)}
-            >
-              <option value="default">Sort: Original Order</option>
-              <option value="name-asc">Sort: Name (A–Z)</option>
-              <option value="qty-desc">Sort: Highest Quantity</option>
-              <option value="total-desc">Sort: Highest Amount</option>
-            </select>
+            <>
+              <select
+                className="toolbar-select"
+                aria-label="Sort inventory"
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value)}
+              >
+                <option value="default">Sort: Original Order</option>
+                <option value="name-asc">Sort: Name (A–Z)</option>
+                <option value="qty-desc">Sort: Highest Quantity</option>
+                <option value="total-desc">Sort: Highest Amount</option>
+              </select>
+              <button
+                type="button"
+                className="btn btn-danger-outline btn-sm clear-all-btn"
+                onClick={onClearAll}
+                title="Delete all items, transactions, and info notes"
+              >
+                Clear All
+              </button>
+            </>
           )}
           {isByDate && (
             <select

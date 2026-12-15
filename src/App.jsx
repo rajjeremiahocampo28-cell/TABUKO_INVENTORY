@@ -585,6 +585,33 @@ export default function App() {
     showToast('Item removed from Inventory, By Date & Info.', 'success');
   };
 
+  const handleClearAll = async () => {
+    const transactionCount = Object.keys(records || {}).reduce(
+      (total, date) => total + (Array.isArray(records[date]) ? records[date].length : 0),
+      0
+    );
+
+    if (inventory.length === 0 && transactionCount === 0 && infoRows.length === 0) {
+      await showAlert('Inventory is already empty.');
+      return;
+    }
+
+    const confirmed = await showConfirm(
+      `Delete ALL data? This will remove ${inventory.length} item${
+        inventory.length === 1 ? '' : 's'
+      }, ${transactionCount} transaction${transactionCount === 1 ? '' : 's'}, and ${
+        infoRows.length
+      } info note${infoRows.length === 1 ? '' : 's'}. This cannot be undone.`,
+      { title: 'Clear All Data', okText: 'Clear All' }
+    );
+    if (!confirmed) return;
+
+    writeStorageJSON(HISTORY_UNDO_KEY, {});
+    setHistoryUndo({});
+    if (!persistAll([], {}, [], {})) return;
+    showToast('All inventory data cleared.', 'success');
+  };
+
   const handleClearHistoryType = async (targetType) => {
     if (targetType !== 'IN' && targetType !== 'OUT') return;
     const hiddenField = targetType === 'IN' ? 'hiddenFromInView' : 'hiddenFromOutView';
@@ -759,6 +786,7 @@ export default function App() {
             onQtyChange={handleQtyChange}
             onCostChange={handleCostChange}
             onRemoveItem={handleRemoveItem}
+            onClearAll={handleClearAll}
             onClearHistoryType={handleClearHistoryType}
             onUndoHistoryClear={handleUndoHistoryClear}
             onClose={() => setActiveView('hero')}
