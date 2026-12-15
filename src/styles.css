@@ -707,68 +707,76 @@ main{
   width:100%;
 }
 
-/* Calendar date filter (By Date history) */
-.history-date-picker{
+/* Calendar icon inside the search field (By Date history) */
+.search-field-wrap{
+  position:relative;
+}
+
+.search-field-wrap .search-with-actions{
+  padding-right:84px;
+}
+
+.search-with-actions::-webkit-search-cancel-button{
+  -webkit-appearance:none;
+  display:none;
+}
+
+.search-field-actions{
+  position:absolute;
+  right:8px;
+  top:50%;
+  transform:translateY(-50%);
   display:flex;
   align-items:center;
-  gap:6px;
+  gap:2px;
 }
 
-.history-date-label{
-  font-size:12px;
-  font-weight:700;
+.search-icon-btn{
+  width:30px;
+  height:30px;
+  border-radius:7px;
+  border:1px solid transparent;
+  background:transparent;
   color:var(--muted);
-  text-transform:uppercase;
-  letter-spacing:0.4px;
-  white-space:nowrap;
-}
-
-.history-date-input{
-  min-height:38px;
-  padding:7px 10px;
-  font-size:13px;
-  font-family:var(--font-ui);
-  color:var(--ink);
-  border:1px solid var(--line-strong);
-  border-radius:var(--radius-sm);
-  background:#fff;
-  cursor:pointer;
-}
-
-.history-date-input:focus{
-  outline:2px solid var(--primary);
-  outline-offset:-1px;
-}
-
-.history-date-clear{
-  width:26px;
-  height:26px;
-  border-radius:50%;
-  border:1px solid var(--line-strong);
-  background:#fff;
-  color:var(--muted);
-  font-size:16px;
-  line-height:1;
-  cursor:pointer;
   display:inline-flex;
   align-items:center;
   justify-content:center;
+  cursor:pointer;
+  padding:0;
+  transition:background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-.history-date-clear:hover{
+.search-icon-btn:hover{
+  background:var(--primary-soft);
+  color:var(--primary-dark);
+}
+
+.search-icon-btn.active{
+  background:var(--primary-soft);
+  color:var(--primary-dark);
+  border-color:#bfe3ce;
+}
+
+.search-icon-btn.clear{
+  font-size:17px;
+  line-height:1;
+}
+
+.search-icon-btn.clear:hover{
   background:#fdeaea;
-  border-color:#f3c4c4;
   color:#a12d2d;
 }
 
-.history-date-chips{
-  display:flex;
-  align-items:center;
-  flex-wrap:wrap;
-  gap:6px;
-  padding:10px 22px;
-  border-bottom:1px solid var(--line);
-  background:#fff;
+.search-date-native{
+  position:absolute;
+  right:8px;
+  bottom:2px;
+  width:1px;
+  height:1px;
+  opacity:0;
+  pointer-events:none;
+  border:0;
+  padding:0;
 }
 
 /* Date Search & Quick Chips */

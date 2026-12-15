@@ -197,6 +197,7 @@ export default function InventoryPanel({
   const [previewScale, setPreviewScale] = useState(1);
   const nameInputRef = useRef(null);
   const qtyInputRef = useRef(null);
+  const historyDateInputRef = useRef(null);
   const previewPageRef = useRef(null);
   const previewSheetRef = useRef(null);
 
@@ -345,16 +346,6 @@ export default function InventoryPanel({
     });
     return { grand, units };
   }, [filteredInventory]);
-
-  const recentHistoryDates = useMemo(
-    () =>
-      Object.keys(records || {})
-        .filter((date) => Array.isArray(records[date]) && records[date].length > 0)
-        .sort()
-        .reverse()
-        .slice(0, 8),
-    [records]
-  );
 
   const historyData = useMemo(() => {
     const allDates = Object.keys(records || {}).sort().reverse();
@@ -576,12 +567,73 @@ export default function InventoryPanel({
         <div className="search-field-wrap">
           <input
             type="search"
-            className="toolbar-input"
+            className={`toolbar-input${isByDate ? ' search-with-actions' : ''}`}
             placeholder="Search by item name, code, or date..."
             aria-label="Search inventory"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
+          {isByDate && (
+            <div className="search-field-actions">
+              {historyDateFilter && (
+                <button
+                  type="button"
+                  className="search-icon-btn clear"
+                  aria-label="Clear date filter"
+                  title="Clear date filter"
+                  onClick={() => setHistoryDateFilter('')}
+                >
+                  &times;
+                </button>
+              )}
+              <button
+                type="button"
+                className={`search-icon-btn${historyDateFilter ? ' active' : ''}`}
+                aria-label="Filter by date"
+                title={historyDateFilter ? `Date filter: ${historyDateFilter}` : 'Filter by date'}
+                onClick={() => {
+                  const el = historyDateInputRef.current;
+                  if (!el) return;
+                  if (typeof el.showPicker === 'function') {
+                    try {
+                      el.showPicker();
+                      return;
+                    } catch {
+                      /* fall through to focus */
+                    }
+                  }
+                  el.focus();
+                  el.click();
+                }}
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="4" width="18" height="18" rx="2" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+              </button>
+              <input
+                ref={historyDateInputRef}
+                type="date"
+                className="search-date-native"
+                tabIndex={-1}
+                aria-hidden="true"
+                value={historyDateFilter}
+                onChange={(e) => setHistoryDateFilter(e.target.value)}
+              />
+            </div>
+          )}
         </div>
         <div className="toolbar-controls">
           {!isByDate && (
@@ -609,30 +661,6 @@ export default function InventoryPanel({
               <option value="OUT">Stock OUT Only</option>
             </select>
           )}
-          {isByDate && (
-            <div className="history-date-picker">
-              <span className="history-date-label">Date</span>
-              <input
-                type="date"
-                className="toolbar-select history-date-input"
-                aria-label="Filter by date"
-                title="Filter by date"
-                value={historyDateFilter}
-                onChange={(e) => setHistoryDateFilter(e.target.value)}
-              />
-              {historyDateFilter && (
-                <button
-                  type="button"
-                  className="history-date-clear"
-                  aria-label="Clear date filter"
-                  title="Clear date filter"
-                  onClick={() => setHistoryDateFilter('')}
-                >
-                  &times;
-                </button>
-              )}
-            </div>
-          )}
           {isTypeDashboard && (
             <button
               type="button"
@@ -654,29 +682,6 @@ export default function InventoryPanel({
           <span className="count-badge">{countBadgeText}</span>
         </div>
       </div>
-
-      {isByDate && recentHistoryDates.length > 0 && (
-        <div className="history-date-chips">
-          <span className="recent-chips-label">Quick date:</span>
-          <button
-            type="button"
-            className={`date-chip${historyDateFilter === '' ? ' active' : ''}`}
-            onClick={() => setHistoryDateFilter('')}
-          >
-            All dates
-          </button>
-          {recentHistoryDates.map((date) => (
-            <button
-              key={date}
-              type="button"
-              className={`date-chip${historyDateFilter === date ? ' active' : ''}`}
-              onClick={() => setHistoryDateFilter(historyDateFilter === date ? '' : date)}
-            >
-              {date}
-            </button>
-          ))}
-        </div>
-      )}
 
       {!isByDate && (
         <div className="inventory-add-bar" aria-label="Quick add item to Inventory">
