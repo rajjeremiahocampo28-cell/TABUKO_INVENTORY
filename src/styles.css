@@ -2139,6 +2139,7 @@ footer p{
   display:flex;
   align-items:center;
   justify-content:space-between;
+  flex-wrap:wrap;
   gap:12px;
   padding:10px 14px;
   border-bottom:1px solid var(--line);
@@ -2147,6 +2148,31 @@ footer p{
 
 .print-preview-head strong{
   font-size:14px;
+}
+
+.print-preview-head-right{
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+
+.print-date-picker{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:11px;
+  font-weight:700;
+  color:var(--muted);
+  text-transform:uppercase;
+  letter-spacing:0.4px;
+}
+
+.print-date-select{
+  min-height:34px;
+  padding:5px 10px;
+  font-size:13px;
+  text-transform:none;
+  letter-spacing:normal;
 }
 
 .print-preview-close{

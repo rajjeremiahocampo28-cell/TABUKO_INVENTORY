@@ -195,6 +195,7 @@ export default function InventoryPanel({
   const [addCost, setAddCost] = useState('');
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const [previewScale, setPreviewScale] = useState(1);
+  const [printDateFilter, setPrintDateFilter] = useState('all');
   const nameInputRef = useRef(null);
   const qtyInputRef = useRef(null);
   const historyDateInputRef = useRef(null);
@@ -238,9 +239,11 @@ export default function InventoryPanel({
     window.addEventListener('resize', computeScale);
 
     let observer = null;
-    if (typeof ResizeObserver !== 'undefined' && previewPageRef.current) {
+    if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(computeScale);
-      observer.observe(previewPageRef.current);
+      if (previewPageRef.current) observer.observe(previewPageRef.current);
+      // Re-fit whenever the sheet content changes (e.g. a different print date).
+      if (previewSheetRef.current) observer.observe(previewSheetRef.current);
     }
 
     return () => {
@@ -358,7 +361,6 @@ export default function InventoryPanel({
     let netValue = 0;
 
     allDates.forEach((date) => {
-      if (historyDateFilter && date !== historyDateFilter) return;
       const rows = Array.isArray(records[date]) ? records[date] : [];
       const dateMatches = q && date.toLowerCase().includes(q);
 
@@ -408,7 +410,8 @@ export default function InventoryPanel({
         isToday: date === today,
         rows: filteredRows,
         dateInUnits,
-        dateOutUnits
+        dateOutUnits,
+        dateNetValue
       });
     });
 
@@ -420,11 +423,42 @@ export default function InventoryPanel({
       netUnits: totalInUnits - totalOutUnits,
       netValue
     };
-  }, [records, searchQuery, historyTypeFilter, historyDateFilter]);
+  }, [records, searchQuery, historyTypeFilter]);
+
+  const visibleHistoryGroups = useMemo(() => {
+    if (!historyDateFilter) return historyData.groups;
+    return historyData.groups.filter((group) => group.date === historyDateFilter);
+  }, [historyData.groups, historyDateFilter]);
+
+  const visibleHistoryTotals = useMemo(() => {
+    let totalInUnits = 0;
+    let totalOutUnits = 0;
+    let netValue = 0;
+    visibleHistoryGroups.forEach((group) => {
+      totalInUnits += group.dateInUnits;
+      totalOutUnits += group.dateOutUnits;
+      netValue += group.dateNetValue;
+    });
+    return {
+      totalInUnits,
+      totalOutUnits,
+      netUnits: totalInUnits - totalOutUnits,
+      netValue
+    };
+  }, [visibleHistoryGroups]);
 
   const isByDate = subView === 'byDate';
   const showTypeCol = historyTypeFilter !== 'all';
   const isTypeDashboard = isByDate && (historyTypeFilter === 'IN' || historyTypeFilter === 'OUT');
+
+  const historyDateOptions = useMemo(
+    () =>
+      Object.keys(records || {})
+        .filter((date) => Array.isArray(records[date]) && records[date].length > 0)
+        .sort()
+        .reverse(),
+    [records]
+  );
 
   const printDate = useMemo(
     () => new Date().toLocaleDateString('en-US', {
@@ -487,6 +521,11 @@ export default function InventoryPanel({
     });
   }, [isByDate, historyData, filteredInventory, records]);
 
+  const printSheetRows = useMemo(() => {
+    if (!isByDate || printDateFilter === 'all') return printRows;
+    return printRows.filter((row) => (row.date || '') === printDateFilter);
+  }, [isByDate, printDateFilter, printRows]);
+
   const hasUndo = useMemo(() => {
     if (!isTypeDashboard) return false;
     const batchId = historyUndo?.[historyTypeFilter];
@@ -498,6 +537,7 @@ export default function InventoryPanel({
   }, [isTypeDashboard, historyTypeFilter, historyUndo, records]);
 
   const handlePrint = () => {
+    setPrintDateFilter(isByDate && historyDateFilter ? historyDateFilter : 'all');
     setPrintPreviewOpen(true);
   };
 
@@ -518,7 +558,7 @@ export default function InventoryPanel({
 
   const countBadgeText = isByDate
     ? searchQuery.trim() || historyTypeFilter !== 'all' || historyDateFilter
-      ? `${historyData.groups.length} of ${historyData.allDatesCount} date${historyData.allDatesCount === 1 ? '' : 's'}`
+      ? `${visibleHistoryGroups.length} of ${historyData.allDatesCount} date${historyData.allDatesCount === 1 ? '' : 's'}`
       : `${historyData.allDatesCount} date${historyData.allDatesCount === 1 ? '' : 's'}`
     : searchQuery.trim()
       ? `${filteredInventory.length} of ${inventory.length} items`
@@ -804,7 +844,7 @@ export default function InventoryPanel({
       )}
 
       <div id="inventoryPrintArea">
-        <PrintSheet rows={printRows} printDate={printDate} />
+        <PrintSheet rows={printSheetRows} printDate={printDate} />
 
         {!isByDate ? (
           <div className="panel-table-wrap inventory-table-scroll">
@@ -847,7 +887,7 @@ export default function InventoryPanel({
           </div>
         ) : (
           <div className="bydate-groups-wrap">
-            {historyData.groups.length === 0 ? (
+            {visibleHistoryGroups.length === 0 ? (
               <div className="bydate-empty-state">
                 {historyData.allDatesCount === 0
                   ? 'No Stock IN or Stock OUT transactions yet. Record an item in All Items to start tracking.'
@@ -856,7 +896,7 @@ export default function InventoryPanel({
                     : 'No transactions match your search or filter.'}
               </div>
             ) : (
-              historyData.groups.map((group) => (
+              visibleHistoryGroups.map((group) => (
                 <div className="bydate-group" key={group.date}>
                   <div className="bydate-group-header">
                     <div className="bydate-group-title">
@@ -941,16 +981,16 @@ export default function InventoryPanel({
         <div className="grand-total-footer">
           <span className="grand-total-meta">
             {isByDate
-              ? `IN: +${formatComma(historyData.totalInUnits, 0)} · OUT: −${formatComma(
-                  historyData.totalOutUnits,
+              ? `IN: +${formatComma(visibleHistoryTotals.totalInUnits, 0)} · OUT: −${formatComma(
+                  visibleHistoryTotals.totalOutUnits,
                   0
-                )} · Net: ${formatComma(historyData.netUnits, 0)} units`
+                )} · Net: ${formatComma(visibleHistoryTotals.netUnits, 0)} units`
               : `${formatComma(inventoryTotals.units, 0)} total units`}
           </span>
           <span>
             Grand Total:{' '}
             <strong>
-              {formatComma(isByDate ? historyData.netValue : inventoryTotals.grand, 2)}
+              {formatComma(isByDate ? visibleHistoryTotals.netValue : inventoryTotals.grand, 2)}
             </strong>
           </span>
         </div>
@@ -987,14 +1027,33 @@ export default function InventoryPanel({
             <div className="print-preview-window">
               <div className="print-preview-head">
                 <strong>Print Preview</strong>
-                <button
-                  type="button"
-                  className="print-preview-close"
-                  aria-label="Close print preview"
-                  onClick={() => setPrintPreviewOpen(false)}
-                >
-                  &times;
-                </button>
+                <div className="print-preview-head-right">
+                  {isByDate && (
+                    <label className="print-date-picker">
+                      <span>Print date</span>
+                      <select
+                        className="toolbar-select print-date-select"
+                        value={printDateFilter}
+                        onChange={(e) => setPrintDateFilter(e.target.value)}
+                      >
+                        <option value="all">All dates</option>
+                        {historyDateOptions.map((date) => (
+                          <option key={date} value={date}>
+                            {date}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <button
+                    type="button"
+                    className="print-preview-close"
+                    aria-label="Close print preview"
+                    onClick={() => setPrintPreviewOpen(false)}
+                  >
+                    &times;
+                  </button>
+                </div>
               </div>
               <div className="print-preview-page" ref={previewPageRef}>
                 <div
@@ -1002,7 +1061,7 @@ export default function InventoryPanel({
                   style={{ transform: `scale(${previewScale})` }}
                 >
                   <div ref={previewSheetRef}>
-                    <PrintSheet rows={printRows} printDate={printDate} preview />
+                    <PrintSheet rows={printSheetRows} printDate={printDate} preview />
                   </div>
                 </div>
               </div>
