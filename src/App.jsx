@@ -26,7 +26,6 @@ import InfoPanel from './components/InfoPanel.jsx';
 import ConfirmDialog from './components/ConfirmDialog.jsx';
 import Lightbox from './components/Lightbox.jsx';
 import ToastContainer from './components/ToastContainer.jsx';
-import Footer from './components/Footer.jsx';
 import CloudSyncModal from './components/CloudSyncModal.jsx';
 import {
   getCloudConfig,
@@ -732,7 +731,12 @@ export default function App() {
 
   return (
     <>
-      <Header activeView={activeView} onNavigate={setActiveView} />
+      <Header
+        activeView={activeView}
+        onNavigate={setActiveView}
+        cloudStatus={cloudStatus}
+        onOpenCloudSync={() => setCloudModalOpen(true)}
+      />
       <ConfirmDialog dialog={dialog} onResolve={handleResolveDialog} />
       <Lightbox lightbox={lightbox} onClose={() => setLightbox(null)} />
       <ToastContainer toasts={toasts} />
@@ -777,11 +781,6 @@ export default function App() {
         )}
       </main>
 
-      <Footer
-        onOpenCloudSync={() => setCloudModalOpen(true)}
-        onExportBackup={handleExportBackup}
-        onImportBackup={handleImportBackup}
-      />
       <CloudSyncModal
         open={cloudModalOpen}
         config={cloudConfig}
