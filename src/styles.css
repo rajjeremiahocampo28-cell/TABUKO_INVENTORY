@@ -1271,6 +1271,9 @@ main{
 }
 
 .bydate-group{
+  /* Keep each date card at its natural height. Without this, flexbox
+     shrinks the cards inside the scroll container and clips the tables. */
+  flex:0 0 auto;
   border:1px solid var(--line);
   border-radius:var(--radius-md);
   overflow:hidden;
