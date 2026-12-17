@@ -71,9 +71,8 @@ export function syncInventoryToInfoRows(inventory, existingInfo) {
 
   (Array.isArray(existingInfo) ? existingInfo : []).forEach((row) => {
     if (row && row.itemKey) {
-      if (!existingByKey.has(row.itemKey)) {
-        existingByKey.set(row.itemKey, row);
-      }
+      if (!existingByKey.has(row.itemKey)) existingByKey.set(row.itemKey, []);
+      existingByKey.get(row.itemKey).push(row);
     } else if (row && (String(row.text || '').trim() || row.pic)) {
       manualRows.push({
         id: row.id || `manual-${Math.random().toString(36).slice(2, 9)}`,
@@ -84,18 +83,35 @@ export function syncInventoryToInfoRows(inventory, existingInfo) {
   });
 
   const syncedRows = [];
-  const seenKeys = new Set();
+  const occurrence = new Map();
+  const usedIds = new Set(manualRows.map((r) => r.id));
 
   (Array.isArray(inventory) ? inventory : []).forEach((item) => {
     const name = String(item.name || '').trim();
     const code = String(item.code || '').trim();
+    if (!name && !code) return;
     const key = makeItemKey(name, code);
-    if ((!name && !code) || seenKeys.has(key)) return;
-    seenKeys.add(key);
+    const count = (occurrence.get(key) || 0) + 1;
+    occurrence.set(key, count);
 
-    const prev = existingByKey.get(key);
+    const queue = existingByKey.get(key) || [];
+    const prev = queue.shift();
+    const baseId = `item-${key}`;
+    let id =
+      prev && prev.id && !usedIds.has(prev.id)
+        ? prev.id
+        : count === 1
+          ? baseId
+          : `${baseId}#${count}`;
+    let suffix = count;
+    while (usedIds.has(id)) {
+      suffix += 1;
+      id = `${baseId}#${suffix}`;
+    }
+    usedIds.add(id);
+
     syncedRows.push({
-      id: (prev && prev.id) || `item-${key}`,
+      id,
       itemKey: key,
       name,
       code,
@@ -136,13 +152,35 @@ export function reconcileInventoryToByDate(inventory, records) {
   const time = getLocalTimeString();
   let changed = false;
 
+  // Multiple inventory rows can share the same name + code (e.g. repeated
+  // entries from a printed list). History is tracked per name + code, so
+  // reconcile against the combined quantity of those rows.
+  const inventoryByKey = new Map();
   (Array.isArray(inventory) ? inventory : []).forEach((item) => {
     const name = String(item.name || '').trim();
     const code = String(item.code || '').trim();
     if (!name && !code) return;
 
     const key = makeItemKey(name, code);
-    const invQty = Math.max(0, parseNum(item.qty));
+    const qty = Math.max(0, parseNum(item.qty));
+    const prev = inventoryByKey.get(key);
+    if (prev) {
+      prev.qty += qty;
+      if (!prev.cost && parseNum(item.cost) > 0) {
+        prev.cost = Math.max(0, parseNum(item.cost));
+      }
+    } else {
+      inventoryByKey.set(key, {
+        name,
+        code,
+        qty,
+        cost: Math.max(0, parseNum(item.cost))
+      });
+    }
+  });
+
+  inventoryByKey.forEach((entry, key) => {
+    const invQty = entry.qty;
     const netQty = netByKey.get(key) || 0;
     const diff = invQty - netQty;
 
@@ -151,9 +189,9 @@ export function reconcileInventoryToByDate(inventory, records) {
       nextRecords[today].push({
         type: diff > 0 ? 'IN' : 'OUT',
         quantity: Math.abs(diff),
-        name,
-        code,
-        cost: Math.max(0, parseNum(item.cost)),
+        name: entry.name,
+        code: entry.code,
+        cost: entry.cost,
         date: today,
         time
       });
