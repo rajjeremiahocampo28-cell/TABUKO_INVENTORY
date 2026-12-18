@@ -3,7 +3,7 @@
  * - API and Supabase requests are never cached (always fresh).
  * - Navigation is network-first, so a new deployment shows up immediately.
  */
-const CACHE_VERSION = 'tabuko-inventory-v3';
+const CACHE_VERSION = 'tabuko-inventory-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -59,7 +59,7 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-store' })
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
@@ -82,18 +82,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Network-first for app assets so updates (including non-hashed images like
+  // print-header.png) show immediately; cached copies keep offline working.
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((res) => {
-          if (res && res.status === 200 && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+    fetch(req, { cache: 'no-cache' })
+      .then((res) => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE_VERSION).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      })
+      .catch(async () => (await caches.match(req)) || Response.error())
   );
 });
