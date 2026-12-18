@@ -780,17 +780,29 @@ export default function InventoryPanel({
         </div>
         <div className="toolbar-controls">
           {!isByDate && (
+            <select
+              className="toolbar-select"
+              aria-label="Sort inventory"
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value)}
+            >
+              <option value="default">Sort: Original Order</option>
+              <option value="name-asc">Sort: Name (A–Z)</option>
+              <option value="qty-desc">Sort: Highest Quantity</option>
+              <option value="total-desc">Sort: Highest Amount</option>
+            </select>
+          )}
+          {isByDate && (
             <>
               <select
                 className="toolbar-select"
-                aria-label="Sort inventory"
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value)}
+                aria-label="Filter transaction type"
+                value={historyTypeFilter}
+                onChange={(e) => setHistoryTypeFilter(e.target.value)}
               >
-                <option value="default">Sort: Original Order</option>
-                <option value="name-asc">Sort: Name (A–Z)</option>
-                <option value="qty-desc">Sort: Highest Quantity</option>
-                <option value="total-desc">Sort: Highest Amount</option>
+                <option value="all">All Types (IN &amp; OUT)</option>
+                <option value="IN">Stock IN Only</option>
+                <option value="OUT">Stock OUT Only</option>
               </select>
               <button
                 type="button"
@@ -801,18 +813,6 @@ export default function InventoryPanel({
                 Clear All
               </button>
             </>
-          )}
-          {isByDate && (
-            <select
-              className="toolbar-select"
-              aria-label="Filter transaction type"
-              value={historyTypeFilter}
-              onChange={(e) => setHistoryTypeFilter(e.target.value)}
-            >
-              <option value="all">All Types (IN &amp; OUT)</option>
-              <option value="IN">Stock IN Only</option>
-              <option value="OUT">Stock OUT Only</option>
-            </select>
           )}
           {isTypeDashboard && (
             <button
