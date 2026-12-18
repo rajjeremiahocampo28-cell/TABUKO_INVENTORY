@@ -6,14 +6,17 @@ import {
   saveTextFileWithPicker
 } from '../utils/inventorySync.js';
 
-const PRINT_ROWS_PER_PAGE = 32;
-const A4_SHEET_WIDTH_PX = 793.7;
-const A4_SHEET_HEIGHT_PX = 1122.5;
+const PRINT_ROWS_PER_PAGE = { portrait: 32, landscape: 21 };
+const A4_PAGE_PX = {
+  portrait: { width: 793.7, height: 1122.5 },
+  landscape: { width: 1122.5, height: 793.7 }
+};
 
 function PrintSheet({
   rows,
   printDate,
   preview = false,
+  orientation = 'portrait',
   pageIndex = 0,
   totalPages = 1,
   startIndex = 0,
@@ -21,9 +24,9 @@ function PrintSheet({
 }) {
   return (
     <div
-      className={`print-sheet${preview ? ' print-sheet--preview' : ''}${
-        isLast ? ' print-sheet--last' : ''
-      }`}
+      className={`print-sheet${orientation === 'landscape' ? ' print-sheet--landscape' : ''}${
+        preview ? ' print-sheet--preview' : ''
+      }${isLast ? ' print-sheet--last' : ''}`}
       aria-hidden={preview ? undefined : 'true'}
     >
       <img className="print-letterhead" src="/print-header.png" alt="" />
@@ -80,15 +83,16 @@ function PrintSheet({
   );
 }
 
-function PrintDocument({ rows, printDate, preview = false, page = 0 }) {
+function PrintDocument({ rows, printDate, preview = false, page = 0, orientation = 'portrait' }) {
+  const rowsPerPage = PRINT_ROWS_PER_PAGE[orientation] || PRINT_ROWS_PER_PAGE.portrait;
   const pages = useMemo(() => {
     if (!rows.length) return [[]];
     const chunks = [];
-    for (let i = 0; i < rows.length; i += PRINT_ROWS_PER_PAGE) {
-      chunks.push(rows.slice(i, i + PRINT_ROWS_PER_PAGE));
+    for (let i = 0; i < rows.length; i += rowsPerPage) {
+      chunks.push(rows.slice(i, i + rowsPerPage));
     }
     return chunks;
-  }, [rows]);
+  }, [rows, rowsPerPage]);
 
   const totalPages = pages.length;
   const currentPage = preview ? Math.min(Math.max(page, 0), totalPages - 1) : 0;
@@ -100,9 +104,10 @@ function PrintDocument({ rows, printDate, preview = false, page = 0 }) {
       rows={pages[pageIndex]}
       printDate={printDate}
       preview={preview}
+      orientation={orientation}
       pageIndex={pageIndex}
       totalPages={totalPages}
-      startIndex={pageIndex * PRINT_ROWS_PER_PAGE}
+      startIndex={pageIndex * rowsPerPage}
       isLast={pageIndex === totalPages - 1}
     />
   ));
@@ -238,6 +243,7 @@ export default function InventoryPanel({
   const [addCode, setAddCode] = useState('');
   const [addCost, setAddCost] = useState('');
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
+  const [printOrientation, setPrintOrientation] = useState('portrait');
   const [previewPage, setPreviewPage] = useState(0);
   const [previewScale, setPreviewScale] = useState(1);
   const [printDateFilter, setPrintDateFilter] = useState('today');
@@ -312,9 +318,10 @@ export default function InventoryPanel({
       const availableWidth = Math.max(160, page.clientWidth - 32);
       const availableHeight = Math.max(160, page.clientHeight - 32);
       // Fit one A4 page at a time, never the whole multi-page document.
+      const pageSize = A4_PAGE_PX[printOrientation] || A4_PAGE_PX.portrait;
       const nextScale = Math.min(
-        availableWidth / A4_SHEET_WIDTH_PX,
-        availableHeight / A4_SHEET_HEIGHT_PX,
+        availableWidth / pageSize.width,
+        availableHeight / pageSize.height,
         1
       );
       setPreviewScale(nextScale > 0 ? nextScale : 1);
@@ -333,7 +340,7 @@ export default function InventoryPanel({
       window.removeEventListener('resize', computeScale);
       if (observer) observer.disconnect();
     };
-  }, [printPreviewOpen]);
+  }, [printPreviewOpen, printOrientation]);
 
   const suggestions = useMemo(() => {
     const names = [];
@@ -619,9 +626,12 @@ export default function InventoryPanel({
     return printRows.filter((row) => (row.date || '') === resolvedPrintDate);
   }, [isByDate, resolvedPrintDate, printRows]);
 
+  const printRowsPerPage =
+    PRINT_ROWS_PER_PAGE[printOrientation] || PRINT_ROWS_PER_PAGE.portrait;
+  const printPagePx = A4_PAGE_PX[printOrientation] || A4_PAGE_PX.portrait;
   const printTotalPages = Math.max(
     1,
-    Math.ceil(printSheetRows.length / PRINT_ROWS_PER_PAGE)
+    Math.ceil(printSheetRows.length / printRowsPerPage)
   );
 
   useEffect(() => {
@@ -669,6 +679,7 @@ export default function InventoryPanel({
 
   return (
     <section className="panel active" id="inventoryPanel" aria-labelledby="inventoryHeading" style={{ display: 'flex' }}>
+      <style>{`@page { size: A4 ${printOrientation}; margin: 0; }`}</style>
       <div className="panel-header">
         <div className="panel-title-group">
           <h2 id="inventoryHeading">Inventory</h2>
@@ -957,7 +968,11 @@ export default function InventoryPanel({
       )}
 
       <div id="inventoryPrintArea">
-        <PrintDocument rows={printSheetRows} printDate={printDate} />
+        <PrintDocument
+          rows={printSheetRows}
+          printDate={printDate}
+          orientation={printOrientation}
+        />
 
         {!isByDate ? (
           <div className="panel-table-wrap inventory-table-scroll">
@@ -1141,6 +1156,41 @@ export default function InventoryPanel({
               <div className="print-preview-head">
                 <strong>Print Preview</strong>
                 <div className="print-preview-head-right">
+                  <div
+                    className="print-orientation-picker"
+                    role="group"
+                    aria-label="Print orientation"
+                  >
+                    <span>Orientation</span>
+                    <div className="print-orientation-toggle">
+                      <button
+                        type="button"
+                        className={`print-orientation-btn${
+                          printOrientation === 'portrait' ? ' active' : ''
+                        }`}
+                        aria-pressed={printOrientation === 'portrait'}
+                        onClick={() => {
+                          setPrintOrientation('portrait');
+                          setPreviewPage(0);
+                        }}
+                      >
+                        Portrait
+                      </button>
+                      <button
+                        type="button"
+                        className={`print-orientation-btn${
+                          printOrientation === 'landscape' ? ' active' : ''
+                        }`}
+                        aria-pressed={printOrientation === 'landscape'}
+                        onClick={() => {
+                          setPrintOrientation('landscape');
+                          setPreviewPage(0);
+                        }}
+                      >
+                        Landscape
+                      </button>
+                    </div>
+                  </div>
                   {isByDate && (
                     <label className="print-date-picker">
                       <span>Print date</span>
@@ -1175,12 +1225,16 @@ export default function InventoryPanel({
                 <div
                   className="print-preview-scaler"
                   style={{
-                    width: `${A4_SHEET_WIDTH_PX * previewScale}px`,
-                    height: `${A4_SHEET_HEIGHT_PX * previewScale}px`
+                    width: `${printPagePx.width * previewScale}px`,
+                    height: `${printPagePx.height * previewScale}px`
                   }}
                 >
                   <div
-                    className="print-preview-sheet"
+                    className={`print-preview-sheet${
+                      printOrientation === 'landscape'
+                        ? ' print-preview-sheet--landscape'
+                        : ''
+                    }`}
                     style={{ transform: `scale(${previewScale})` }}
                   >
                     <PrintDocument
@@ -1188,6 +1242,7 @@ export default function InventoryPanel({
                       printDate={printDate}
                       preview
                       page={previewPage}
+                      orientation={printOrientation}
                     />
                   </div>
                 </div>

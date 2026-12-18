@@ -2098,6 +2098,11 @@ main{
   display:flex !important;
 }
 
+.print-sheet--landscape{
+  width:297mm;
+  height:210mm;
+}
+
 .print-preview-overlay{
   position:fixed;
   inset:0;
@@ -2138,7 +2143,55 @@ main{
 .print-preview-head-right{
   display:flex;
   align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
   gap:12px;
+}
+
+.print-orientation-picker{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:11px;
+  font-weight:700;
+  color:var(--muted);
+  text-transform:uppercase;
+  letter-spacing:0.4px;
+}
+
+.print-orientation-toggle{
+  display:inline-flex;
+  border:1px solid var(--line-strong);
+  border-radius:8px;
+  overflow:hidden;
+  background:var(--surface);
+}
+
+.print-orientation-btn{
+  border:none;
+  background:transparent;
+  padding:6px 10px;
+  font-size:12px;
+  font-weight:600;
+  line-height:1.2;
+  color:var(--muted);
+  cursor:pointer;
+  text-transform:none;
+  letter-spacing:normal;
+}
+
+.print-orientation-btn + .print-orientation-btn{
+  border-left:1px solid var(--line);
+}
+
+.print-orientation-btn.active{
+  background:var(--primary-soft);
+  color:var(--primary-dark);
+}
+
+.print-orientation-btn:focus-visible{
+  outline:2px solid var(--primary);
+  outline-offset:-2px;
 }
 
 .print-date-picker{
@@ -2198,6 +2251,11 @@ main{
   width:210mm;
   height:297mm;
   transform-origin:top left;
+}
+
+.print-preview-sheet--landscape{
+  width:297mm;
+  height:210mm;
 }
 
 .print-preview-actions{
@@ -2415,6 +2473,11 @@ main{
     page-break-after:always;
     print-color-adjust:exact;
     -webkit-print-color-adjust:exact;
+  }
+
+  .print-sheet--landscape{
+    width:297mm;
+    height:210mm;
   }
 
   .print-sheet--last{
