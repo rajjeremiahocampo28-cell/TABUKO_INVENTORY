@@ -6,16 +6,30 @@ import {
   saveTextFileWithPicker
 } from '../utils/inventorySync.js';
 
-function PrintSheet({ rows, printDate, preview = false }) {
+const PRINT_ROWS_PER_PAGE = 32;
+const A4_SHEET_WIDTH_PX = 793.7;
+const A4_SHEET_HEIGHT_PX = 1122.5;
+
+function PrintSheet({
+  rows,
+  printDate,
+  preview = false,
+  pageIndex = 0,
+  totalPages = 1,
+  startIndex = 0,
+  isLast = true
+}) {
   return (
     <div
-      className={`print-sheet${preview ? ' print-sheet--preview' : ''}`}
+      className={`print-sheet${preview ? ' print-sheet--preview' : ''}${
+        isLast ? ' print-sheet--last' : ''
+      }`}
       aria-hidden={preview ? undefined : 'true'}
     >
       <img className="print-letterhead" src="/print-header.png" alt="" />
       <div className="print-sheet-fields">
         <span>Date: {printDate}</span>
-        <span>Prepared by: ____________________________</span>
+        <span>Prepared by: ____________________</span>
       </div>
       <table className="print-table">
         <thead>
@@ -39,10 +53,10 @@ function PrintSheet({ rows, printDate, preview = false }) {
             </tr>
           ) : (
             rows.map((row, i) => (
-              <tr key={`${row.name}-${row.code}-${i}`}>
-                <td className="print-center">{i + 1}</td>
+              <tr key={`${row.name}-${row.code}-${startIndex + i}`}>
+                <td className="print-center">{startIndex + i + 1}</td>
                 <td>{row.name}</td>
-                <td>{row.code}</td>
+                <td className="print-center">{row.code}</td>
                 <td className="print-center">{formatComma(row.quantity, 0)}</td>
                 <td className="print-center">
                   {row.inQty ? formatComma(row.inQty, 0) : ''}
@@ -51,8 +65,7 @@ function PrintSheet({ rows, printDate, preview = false }) {
                   {row.outQty ? formatComma(row.outQty, 0) : ''}
                 </td>
                 <td className="print-center">
-                  {row.date}
-                  {row.time ? ` ${row.time}` : ''}
+                  {row.date ? `${row.date}${row.time ? ` ${row.time}` : ''}` : ''}
                 </td>
                 <td></td>
               </tr>
@@ -60,9 +73,39 @@ function PrintSheet({ rows, printDate, preview = false }) {
           )}
         </tbody>
       </table>
-      <div className="print-sheet-pageno">Page 1 of 1</div>
+      <div className="print-sheet-pageno">
+        Page {pageIndex + 1} of {totalPages}
+      </div>
     </div>
   );
+}
+
+function PrintDocument({ rows, printDate, preview = false, page = 0 }) {
+  const pages = useMemo(() => {
+    if (!rows.length) return [[]];
+    const chunks = [];
+    for (let i = 0; i < rows.length; i += PRINT_ROWS_PER_PAGE) {
+      chunks.push(rows.slice(i, i + PRINT_ROWS_PER_PAGE));
+    }
+    return chunks;
+  }, [rows]);
+
+  const totalPages = pages.length;
+  const currentPage = preview ? Math.min(Math.max(page, 0), totalPages - 1) : 0;
+  const visiblePages = preview ? [currentPage] : pages.map((_, i) => i);
+
+  return visiblePages.map((pageIndex) => (
+    <PrintSheet
+      key={pageIndex}
+      rows={pages[pageIndex]}
+      printDate={printDate}
+      preview={preview}
+      pageIndex={pageIndex}
+      totalPages={totalPages}
+      startIndex={pageIndex * PRINT_ROWS_PER_PAGE}
+      isLast={pageIndex === totalPages - 1}
+    />
+  ));
 }
 
 function InventoryRow({ item, idx, displayIndex, onQtyChange, onCostChange, onRemove }) {
@@ -195,6 +238,7 @@ export default function InventoryPanel({
   const [addCode, setAddCode] = useState('');
   const [addCost, setAddCost] = useState('');
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
+  const [previewPage, setPreviewPage] = useState(0);
   const [previewScale, setPreviewScale] = useState(1);
   const [printDateFilter, setPrintDateFilter] = useState('today');
   const [today, setToday] = useState(() => getLocalDateString());
@@ -244,7 +288,6 @@ export default function InventoryPanel({
   const qtyInputRef = useRef(null);
   const historyDateInputRef = useRef(null);
   const previewPageRef = useRef(null);
-  const previewSheetRef = useRef(null);
 
   useEffect(() => {
     if (!printPreviewOpen) return undefined;
@@ -265,15 +308,13 @@ export default function InventoryPanel({
 
     const computeScale = () => {
       const page = previewPageRef.current;
-      const sheet = previewSheetRef.current;
-      if (!page || !sheet) return;
-      const availableWidth = page.clientWidth - 24;
-      const availableHeight = page.clientHeight - 24;
-      const sheetWidth = sheet.offsetWidth || 1;
-      const sheetHeight = sheet.offsetHeight || 1;
+      if (!page) return;
+      const availableWidth = Math.max(160, page.clientWidth - 32);
+      const availableHeight = Math.max(160, page.clientHeight - 32);
+      // Fit one A4 page at a time, never the whole multi-page document.
       const nextScale = Math.min(
-        availableWidth / sheetWidth,
-        availableHeight / sheetHeight,
+        availableWidth / A4_SHEET_WIDTH_PX,
+        availableHeight / A4_SHEET_HEIGHT_PX,
         1
       );
       setPreviewScale(nextScale > 0 ? nextScale : 1);
@@ -286,8 +327,6 @@ export default function InventoryPanel({
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(computeScale);
       if (previewPageRef.current) observer.observe(previewPageRef.current);
-      // Re-fit whenever the sheet content changes (e.g. a different print date).
-      if (previewSheetRef.current) observer.observe(previewSheetRef.current);
     }
 
     return () => {
@@ -523,6 +562,9 @@ export default function InventoryPanel({
       const rows = [];
       historyData.groups.forEach((group) => {
         group.rows.forEach(({ row, type }) => {
+          // Only real user-recorded movements belong on the print sheet;
+          // auto-reconciled rows created while encoding inventory stay hidden.
+          if (!row || row.manual !== true) return;
           const qty = Math.max(0, parseNum(row.quantity));
           rows.push({
             name: row.name || '',
@@ -542,6 +584,9 @@ export default function InventoryPanel({
     const movementByKey = new Map();
 
     todayRows.forEach((row) => {
+      // Only real user-recorded movements count; ignore auto-reconciled IN/OUT
+      // rows so freshly encoded items print with blank In/Out/Date columns.
+      if (!row || row.manual !== true) return;
       const key = makeItemKey(row.name, row.code);
       const qty = Math.max(0, parseNum(row.quantity));
       const entry = movementByKey.get(key) || { inQty: 0, outQty: 0, time: '' };
@@ -574,6 +619,15 @@ export default function InventoryPanel({
     return printRows.filter((row) => (row.date || '') === resolvedPrintDate);
   }, [isByDate, resolvedPrintDate, printRows]);
 
+  const printTotalPages = Math.max(
+    1,
+    Math.ceil(printSheetRows.length / PRINT_ROWS_PER_PAGE)
+  );
+
+  useEffect(() => {
+    setPreviewPage((page) => Math.max(0, Math.min(page, printTotalPages - 1)));
+  }, [printTotalPages]);
+
   const hasUndo = useMemo(() => {
     if (!isTypeDashboard) return false;
     const batchId = historyUndo?.[historyTypeFilter];
@@ -586,6 +640,7 @@ export default function InventoryPanel({
 
   const handlePrint = () => {
     setPrintDateFilter(isByDate && historyDateFilter ? historyDateFilter : 'today');
+    setPreviewPage(0);
     setPrintPreviewOpen(true);
   };
 
@@ -902,7 +957,7 @@ export default function InventoryPanel({
       )}
 
       <div id="inventoryPrintArea">
-        <PrintSheet rows={printSheetRows} printDate={printDate} />
+        <PrintDocument rows={printSheetRows} printDate={printDate} />
 
         {!isByDate ? (
           <div className="panel-table-wrap inventory-table-scroll">
@@ -1119,28 +1174,64 @@ export default function InventoryPanel({
               <div className="print-preview-page" ref={previewPageRef}>
                 <div
                   className="print-preview-scaler"
-                  style={{ transform: `scale(${previewScale})` }}
+                  style={{
+                    width: `${A4_SHEET_WIDTH_PX * previewScale}px`,
+                    height: `${A4_SHEET_HEIGHT_PX * previewScale}px`
+                  }}
                 >
-                  <div ref={previewSheetRef}>
-                    <PrintSheet rows={printSheetRows} printDate={printDate} preview />
+                  <div
+                    className="print-preview-sheet"
+                    style={{ transform: `scale(${previewScale})` }}
+                  >
+                    <PrintDocument
+                      rows={printSheetRows}
+                      printDate={printDate}
+                      preview
+                      page={previewPage}
+                    />
                   </div>
                 </div>
               </div>
               <div className="print-preview-actions">
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => setPrintPreviewOpen(false)}
-                >
-                  Close
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-success"
-                  onClick={() => window.print()}
-                >
-                  Print / Save as PDF
-                </button>
+                <div className="print-preview-pager">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={previewPage <= 0}
+                    onClick={() => setPreviewPage((p) => Math.max(0, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span>
+                    Page {previewPage + 1} of {printTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={previewPage >= printTotalPages - 1}
+                    onClick={() =>
+                      setPreviewPage((p) => Math.min(printTotalPages - 1, p + 1))
+                    }
+                  >
+                    Next
+                  </button>
+                </div>
+                <div className="print-preview-action-buttons">
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => setPrintPreviewOpen(false)}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-success"
+                    onClick={() => window.print()}
+                  >
+                    Print / Save as PDF
+                  </button>
+                </div>
               </div>
             </div>
           </div>,

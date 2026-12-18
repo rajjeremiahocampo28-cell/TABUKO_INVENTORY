@@ -379,7 +379,10 @@ export default function App() {
           code: String(tx.code || '').trim(),
           cost: Math.max(0, parseNum(tx.cost)),
           date,
-          time
+          time,
+          // Marks a real user-recorded movement (shown on printed sheets).
+          // Auto-reconciled rows created when encoding inventory are excluded.
+          manual: true
         }
       ]
     };

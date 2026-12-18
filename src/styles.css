@@ -2010,65 +2010,71 @@ main{
 
 .print-sheet{
   display:none;
+  flex-direction:column;
+  width:210mm;
+  height:297mm;
+  padding:11mm 13mm 10mm;
+  box-sizing:border-box;
+  background:#fff;
   color:#000;
   font-family:var(--font-ui);
+  overflow:hidden;
 }
 
 .print-letterhead{
   display:block;
   width:100%;
   height:auto;
-  margin:0 0 6px;
-}
-
-.print-sheet-pageno{
-  margin-top:auto;
-  text-align:center;
-  font-size:10px;
-  padding-top:6px;
+  margin:0 0 5px;
+  flex:0 0 auto;
 }
 
 .print-sheet-fields{
   display:flex;
   justify-content:space-between;
+  align-items:baseline;
   gap:24px;
-  font-size:11px;
-  margin-bottom:8px;
+  flex:0 0 auto;
+  font-size:10.5px;
+  line-height:1.25;
+  margin-bottom:5px;
 }
 
 .print-table{
   width:100%;
   border-collapse:collapse;
   table-layout:fixed;
-  font-size:10px;
+  font-size:10.5px;
+  line-height:1.25;
+  flex:0 0 auto;
 }
 
 .print-table th,
 .print-table td{
   border:1px solid #000;
-  padding:3px 5px;
-  vertical-align:top;
+  padding:5px 6px;
+  vertical-align:middle;
   overflow-wrap:anywhere;
 }
 
 .print-table th{
-  background:#eae6da;
-  font-weight:600;
-  text-align:left;
+  background:#d9d9d9;
+  font-weight:700;
+  text-align:center;
 }
 
 .print-center{
   text-align:center;
 }
 
-.print-table .print-col-no{ width:6%; }
-.print-table .print-col-name{ width:24%; }
-.print-table .print-col-code{ width:15%; }
-.print-table .print-col-qty{ width:9%; }
-.print-table .print-col-in{ width:7%; }
-.print-table .print-col-out{ width:7%; }
-.print-table .print-col-date{ width:18%; }
-.print-table .print-col-sign{ width:14%; }
+.print-table .print-col-no{ width:5%; }
+.print-table .print-col-name{ width:25.4%; }
+.print-table .print-col-code{ width:16.1%; }
+.print-table .print-col-qty{ width:8.5%; }
+.print-table .print-col-in{ width:7.7%; }
+.print-table .print-col-out{ width:7.6%; }
+.print-table .print-col-date{ width:11%; }
+.print-table .print-col-sign{ width:18.7%; }
 
 .print-table tr{
   page-break-inside:avoid;
@@ -2078,17 +2084,18 @@ main{
   text-align:center;
 }
 
+.print-sheet-pageno{
+  margin-top:auto;
+  padding-top:6px;
+  text-align:center;
+  font-size:9.5px;
+  line-height:1.2;
+  flex:0 0 auto;
+}
+
 /* On-screen print preview */
 .print-sheet--preview{
   display:flex !important;
-  flex-direction:column;
-  width:210mm;
-  min-height:297mm;
-  max-width:100%;
-  margin:0 auto;
-  padding:10mm;
-  background:#fff;
-  box-sizing:border-box;
 }
 
 .print-preview-overlay{
@@ -2175,28 +2182,52 @@ main{
   display:flex;
   align-items:center;
   justify-content:center;
-  overflow:hidden;
+  overflow:auto;
   padding:12px;
   background:#e6e9e6;
 }
 
 .print-preview-scaler{
   flex:0 0 auto;
-  transform-origin:center center;
+  position:relative;
+  background:#fff;
+  box-shadow:0 10px 34px rgba(0, 0, 0, 0.18);
+}
+
+.print-preview-sheet{
+  width:210mm;
+  height:297mm;
+  transform-origin:top left;
 }
 
 .print-preview-actions{
   display:flex;
-  justify-content:flex-end;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
   gap:10px;
   padding:10px 14px;
   border-top:1px solid var(--line);
   background:var(--surface-soft);
 }
 
+.print-preview-pager{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  font-size:12px;
+  font-weight:600;
+  color:var(--muted);
+}
+
+.print-preview-action-buttons{
+  display:flex;
+  gap:10px;
+}
+
 @page{
   size:A4 portrait;
-  margin:10mm;
+  margin:0;
 }
 
 /* ===== RESPONSIVE (Tablet & Mobile) ===== */
@@ -2373,9 +2404,22 @@ main{
   .print-sheet{
     display:flex !important;
     flex-direction:column;
-    min-height:274mm;
+    width:210mm;
+    height:297mm;
+    padding:11mm 13mm 10mm;
+    box-sizing:border-box;
+    overflow:hidden;
+    break-inside:avoid;
+    page-break-inside:avoid;
+    break-after:page;
+    page-break-after:always;
     print-color-adjust:exact;
     -webkit-print-color-adjust:exact;
+  }
+
+  .print-sheet--last{
+    break-after:auto;
+    page-break-after:auto;
   }
 
   .print-preview-overlay{
@@ -2383,39 +2427,21 @@ main{
   }
 
   #inventoryPanel{
-    display:flex !important;
+    display:block !important;
     opacity:1 !important;
     transform:none !important;
     border:none !important;
+    border-radius:0 !important;
     box-shadow:none !important;
     background:transparent !important;
+    overflow:visible !important;
     width:100% !important;
   }
 
   #inventoryPrintArea{
-    position:relative;
-  }
-
-  #inventoryPrintArea::before{
-    content:"";
-    position:absolute;
-    top:50%;
-    left:50%;
-    width:320px;
-    height:320px;
-    transform:translate(-50%, -50%);
-    background-image:url("Tabuko_logo.png");
-    background-size:contain;
-    background-repeat:no-repeat;
-    background-position:center;
-    opacity:0.12;
-    z-index:0;
-    pointer-events:none;
-  }
-
-  #inventoryPrintArea > *{
-    position:relative;
-    z-index:1;
+    display:block !important;
+    position:static !important;
+    overflow:visible !important;
   }
 
   .panel-table-scroll,
